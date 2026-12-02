@@ -2,24 +2,26 @@
 
 @section('title', 'My Supervisees')
 
-@section('content')
-    <x-page-header title="My Supervisees"
-        subtitle="Pick a supervisee to review their pre-registration and study plan">
-        <x-slot:actions>
-            <a href="{{ route('advisor.course-requests.index') }}" class="btn-ghost">
-                <x-icon name="clipboard" class="size-4" /> Course Requests
-            </a>
-            <x-badge tone="brand" dot>{{ $activeSession }} · Semester {{ $activeSemester }}</x-badge>
-        </x-slot:actions>
-    </x-page-header>
-
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <x-stat-card label="Total Advisees" :value="$summary['advisees']" icon="users" tone="brand" />
-        <x-stat-card label="Pending Study Plans" :value="$summary['pending_plans']" icon="calendar" tone="amber" hint="Awaiting your review" />
-        <x-stat-card label="Registrations to Approve" :value="$summary['pending_registrations']" icon="book" tone="sky" hint="Students awaiting your decision" />
+@section('topbar-actions')
+    <div class="flex flex-wrap items-center gap-2">
+        <dl class="flex flex-wrap items-center gap-2" aria-label="Supervisee summary">
+            <div class="flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2">
+                <dt class="text-xs font-semibold text-brand-700">Total Advisees</dt>
+                <dd class="text-lg font-bold leading-none text-brand-800">{{ $summary['advisees'] }}</dd>
+            </div>
+            <div class="flex items-center gap-2 rounded-xl bg-sky-50 px-3 py-2">
+                <dt class="text-xs font-semibold text-sky-700">Registrations to Approve</dt>
+                <dd class="text-lg font-bold leading-none text-sky-800">{{ $summary['pending_registrations'] }}</dd>
+            </div>
+        </dl>
+        <a href="{{ route('advisor.course-requests.index') }}" class="btn-ghost btn-sm">
+            <x-icon name="clipboard" class="size-4" /> Course Requests
+        </a>
     </div>
+@endsection
 
-    <div class="mt-6 grid grid-cols-1 items-start gap-4 xl:grid-cols-[19rem_minmax(0,1fr)]">
+@section('content')
+    <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[19rem_minmax(0,1fr)]">
 
         {{-- ---------------------------------------------------------------
            | Supervisee list (master)

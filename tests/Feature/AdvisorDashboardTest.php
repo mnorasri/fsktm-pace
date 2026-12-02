@@ -118,6 +118,10 @@ test('the advisor dashboard shows a supervisee plan as a per-year odd / even gri
         ->assertOk();
 
     $response->assertSee($student->name)
+        ->assertSeeInOrder(['Supervisee summary', 'Total Advisees', 'Registrations to Approve', 'id="supervisee-list"'], false)
+        ->assertSeeInOrder(['Supervisee summary', 'aria-label="Account menu"', 'id="main-content"'], false)
+        ->assertDontSee('Pick a supervisee to review their pre-registration and study plan')
+        ->assertDontSee('Pending Study Plans')
         ->assertSee('Year 1')
         ->assertSee('Year 2')
         ->assertSee('Semester 1')
