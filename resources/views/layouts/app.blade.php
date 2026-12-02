@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>@yield('title', 'Dashboard') · {{ config('app.name', 'FSKTM PACE System') }}</title>
+        <title>@yield('title', 'Dashboard') · {{ config('app.name') }}</title>
 
         @fonts
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -26,7 +26,7 @@
                 </main>
 
                 <footer class="border-t border-slate-200/70 px-4 py-5 text-center text-xs text-slate-400 sm:px-6 lg:px-8">
-                    FSKTM PACE System · Pre-registration &amp; Academic Curriculum Load
+                    {{ config('app.name') }} · {{ config('app.description') }}
                     <span class="mx-1">·</span>
                     <span class="font-mono">{{ now()->format('d M Y') }}</span>
                 </footer>

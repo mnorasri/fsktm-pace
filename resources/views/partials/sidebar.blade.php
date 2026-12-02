@@ -18,8 +18,8 @@
             <x-icon name="academic-cap" class="size-6" />
         </span>
         <div class="min-w-0">
-            <p class="truncate text-sm font-bold leading-tight text-slate-900">FSKTM PACE</p>
-            <p class="truncate text-[11px] font-medium text-slate-400">Curriculum Load System</p>
+            <p class="text-sm font-bold leading-tight text-slate-900">{{ config('app.name') }}</p>
+            <p class="mt-1 text-[11px] font-medium leading-snug text-slate-400">{{ config('app.description') }}</p>
         </div>
         <button type="button" data-sidebar-close aria-label="Close navigation" class="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden">
             <x-icon name="x" class="size-5" />

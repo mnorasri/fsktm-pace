@@ -13,7 +13,11 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'FSKTM - PACE'),
+    'name' => env('APP_NAME', 'FSKTM PACE'),
+
+    'description' => 'Planning, Advising & Course Enrolment',
+
+    'tagline' => 'Guided Planning. Integrated Advising. Streamlined Enrolment.',
 
     /*
     |--------------------------------------------------------------------------

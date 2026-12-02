@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Sign in · {{ config('app.name', 'FSKTM PACE System') }}</title>
+        <title>Sign in · {{ config('app.name') }}</title>
         @fonts
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
@@ -26,15 +26,15 @@
                             <x-icon name="academic-cap" class="size-7" />
                         </span>
                         <div>
-                            <p class="text-lg font-bold leading-tight">FSKTM PACE System</p>
-                            <p class="text-sm text-white/70">Pre-registration &amp; Academic Curriculum Load</p>
+                            <p class="text-lg font-bold leading-tight">{{ config('app.name') }}</p>
+                            <p class="text-sm text-white/70">{{ config('app.description') }}</p>
                         </div>
                     </div>
                 </div>
 
                 <div class="relative space-y-6">
                     <h1 class="max-w-md text-4xl font-bold leading-tight">
-                        Plan, advise and approve — all in one academic workspace.
+                        {{ config('app.tagline') }}
                     </h1>
                     <p class="max-w-md text-white/70">
                         A unified portal for students, academic advisors and heads of department to manage
@@ -69,8 +69,8 @@
                             <x-icon name="academic-cap" class="size-6" />
                         </span>
                         <div>
-                            <p class="text-base font-bold leading-tight text-slate-900">FSKTM PACE System</p>
-                            <p class="text-xs text-slate-400">Curriculum Load System</p>
+                            <p class="text-base font-bold leading-tight text-slate-900">{{ config('app.name') }}</p>
+                            <p class="text-xs text-slate-400">{{ config('app.description') }}</p>
                         </div>
                     </div>
 

@@ -139,7 +139,7 @@
         </div>
 
         <p class="mt-10 border-t border-slate-200 pt-3 text-center text-[10px] text-slate-400">
-            This is a computer-generated slip from the FSKTM PACE System. Valid only with authorised signatures.
+            This is a computer-generated slip from {{ config('app.name') }} — {{ config('app.description') }}. Valid only with authorised signatures.
         </p>
     </div>
 @endsection

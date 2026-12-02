@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Change your password · {{ config('app.name', 'FSKTM PACE System') }}</title>
+        <title>Change your password · {{ config('app.name') }}</title>
         @fonts
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
@@ -15,8 +15,8 @@
                         <x-icon name="academic-cap" class="size-6" />
                     </span>
                     <div>
-                        <p class="text-base font-bold leading-tight text-slate-900">FSKTM PACE System</p>
-                        <p class="text-xs text-slate-400">Curriculum Load System</p>
+                        <p class="text-base font-bold leading-tight text-slate-900">{{ config('app.name') }}</p>
+                        <p class="text-xs text-slate-400">{{ config('app.description') }}</p>
                     </div>
                 </div>
 
