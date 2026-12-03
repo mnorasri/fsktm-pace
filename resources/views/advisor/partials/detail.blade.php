@@ -85,6 +85,7 @@
         <div class="tab-panel panel-pre">
             @php($submission = $row['submission'])
             @php($submitted = $submission?->status === 'submitted')
+            @php($awaitingResubmission = in_array($submission?->status, ['rejected', 'returned'], true))
             @php($termRequests = $row['term_registrations'])
             @php($termCredits = $row['registration_totals']['credits'])
 
@@ -117,7 +118,6 @@
                             <th class="border-b border-slate-200 px-3 py-2 text-center">Section</th>
                             <th class="border-b border-slate-200 px-3 py-2 text-center">Credits</th>
                             <th class="border-b border-slate-200 px-3 py-2 text-center">Status</th>
-                            <th class="border-b border-slate-200 px-3 py-2 text-center">Approval</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -141,25 +141,10 @@
                                         default => 'amber',
                                     }">{{ ucfirst($registration->status) }}</x-badge>
                                 </td>
-                                <td class="px-3 py-2">
-                                    @if ($registration->status === 'pending' && ! $submitted)
-                                        <div class="flex justify-center gap-1.5">
-                                            <form method="POST" action="{{ route('advisor.registrations.approve', $registration) }}">
-                                                @csrf
-                                                <button class="rounded-lg p-1.5 text-emerald-500 transition hover:bg-emerald-50 hover:text-emerald-700"
-                                                    title="Approve {{ $registration->offering->course->code }}">
-                                                    <x-icon name="check" class="size-4" />
-                                                </button>
-                                            </form>
-                                        </div>
-                                    @else
-                                        <span class="block text-center text-slate-300">—</span>
-                                    @endif
-                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="px-3 py-6 text-center text-slate-400">
+                                <td colspan="6" class="px-3 py-6 text-center text-slate-400">
                                     No pre-registration requests for {{ $activeSession }} · Semester {{ $activeSemester }}.
                                 </td>
                             </tr>
@@ -167,7 +152,7 @@
                         <tr class="bg-slate-50 font-semibold">
                             <td colspan="4" class="px-3 py-2 text-right text-slate-500">Total Credits</td>
                             <td class="px-3 py-2 text-center text-slate-800">{{ $termCredits }}</td>
-                            <td colspan="2" class="px-3 py-2"></td>
+                            <td class="px-3 py-2"></td>
                         </tr>
                     </tbody>
                 </table>
@@ -180,7 +165,10 @@
 
             @if ($submitted)
                 <x-registration-decision :student="$student" :courses="$row['registration_totals']['courses']" :credits="$termCredits" />
-            @elseif ($submission?->note)
+            @elseif ($awaitingResubmission)
+                <p class="mt-3 text-xs font-medium text-slate-500">Awaiting student resubmission</p>
+            @endif
+            @if (! $submitted && $submission?->note)
                 <p class="mt-3 rounded-2xl bg-slate-50 px-3.5 py-3 text-xs text-slate-500">
                     <span class="font-semibold">{{ in_array($submission->status, ['returned', 'rejected'], true) ? 'Reason for rejection:' : 'Your note:' }}</span> {{ $submission->note }}
                 </p>

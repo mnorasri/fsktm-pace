@@ -240,7 +240,7 @@ test('the advisor dashboard shows the batch awaiting their decision', function (
     $registration = PreRegistration::where('user_id', $student->id)->first();
 
     // Not submitted yet → the panel says so, shows the slip-style table, and
-    // still offers course approval, but no individual course rejection.
+    // has no individual course approval or rejection controls.
     $this->actingAs($advisor)
         ->get(route('advisor.dashboard'))
         ->assertOk()
@@ -250,7 +250,8 @@ test('the advisor dashboard shows the batch awaiting their decision', function (
         ->assertSee('Total Credits')
         ->assertSee('Maximum load per term:')
         ->assertSee($first->code)
-        ->assertSee(route('advisor.registrations.approve', $registration), false)
+        ->assertDontSee(route('advisor.registrations.approve', $registration), false)
+        ->assertDontSee('>Approval</th>', false)
         ->assertDontSee('Reject course')
         ->assertDontSee('/advisor/registrations/'.$registration->id.'/reject', false)
         ->assertDontSee('Approve registration');
@@ -335,6 +336,38 @@ test('rejecting a submission preserves confirmed courses and lets the student re
     $this->actingAs($advisor)->get(route('advisor.dashboard.detail', ['student' => $student->id]))
         ->assertOk()->assertSee('Rejected — revision required')->assertSee('Please revise the second course.');
 });
+
+test('rejected submissions cannot be approved course by course before resubmission', function (string $status) {
+    [$student, $advisor, $first, $second] = makeBatchStudent();
+    $this->actingAs($student)->post(route('student.pre-registration.store', offerBatchCourse($first)))->assertSessionHasNoErrors();
+    $this->post(route('student.pre-registration.store', offerBatchCourse($second)))->assertSessionHasNoErrors();
+    $this->post(route('student.pre-registration.submit'))->assertSessionHasNoErrors();
+    $this->actingAs($advisor)->post(route('advisor.registrations.batch.reject', $student), [
+        'note' => 'Please revise your course selection.',
+    ])->assertSessionHasNoErrors();
+    RegistrationSubmission::where('user_id', $student->id)->update(['status' => $status]);
+    $registrations = PreRegistration::where('user_id', $student->id)->get();
+
+    foreach (['advisor.dashboard', 'advisor.dashboard.detail'] as $route) {
+        $response = $this->get(route($route, ['student' => $student->id]))
+            ->assertOk()->assertSee('Awaiting student resubmission');
+        foreach ($registrations as $registration) {
+            $response->assertDontSee(route('advisor.registrations.approve', $registration), false);
+        }
+    }
+    foreach ($registrations as $registration) {
+        $this->post(route('advisor.registrations.approve', $registration))
+            ->assertSessionHasErrors(['registration' => 'The student must revise and resubmit their pre-registration before approval.']);
+        expect($registration->refresh()->status)->toBe('pending')
+            ->and($registration->reviewed_by)->toBeNull()
+            ->and($registration->reviewed_at)->toBeNull();
+    }
+    expect(RegistrationSubmission::where('user_id', $student->id)->value('status'))->toBe($status);
+
+    $this->actingAs($student)->post(route('student.pre-registration.submit'))->assertSessionHasNoErrors();
+    $this->actingAs($advisor)->post(route('advisor.registrations.batch.approve', $student))->assertSessionHasNoErrors();
+    expect(PreRegistration::where('user_id', $student->id)->where('status', 'approved')->count())->toBe(2);
+})->with(['rejected', 'returned']);
 
 test('a head of department cannot decide a student they do not advise', function () {
     [$student] = makeBatchStudent();

@@ -25,6 +25,66 @@
         <x-stat-card label="Offerings (active)" :value="$stats['offerings']" icon="clipboard" tone="emerald" />
     </div>
 
+    <x-card pad class="mt-6" title="Reset student registration"
+        subtitle="Search by matric number to clear a student's registrations for the current term only.">
+        <form method="GET" action="{{ route('admin.dashboard') }}" class="flex flex-wrap items-end gap-3">
+            <label class="block min-w-0 flex-1">
+                <span class="label">Matric number</span>
+                <input type="search" name="reset_matric" value="{{ request('reset_matric') }}" required maxlength="255"
+                    class="input" placeholder="e.g. AI280028">
+            </label>
+            <button class="btn-primary"><x-icon name="search" class="size-4" /> Find student</button>
+            @if (request()->filled('reset_matric'))
+                <a href="{{ route('admin.dashboard') }}" class="btn-ghost">Clear search</a>
+            @endif
+        </form>
+
+        @if (request()->filled('reset_matric') && ! $registrationStudent)
+            <p class="mt-4 text-sm text-slate-500">No student found with that matric number.</p>
+        @elseif ($registrationStudent)
+            <div class="mt-4 space-y-4 rounded-2xl border border-slate-200 p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="break-words font-semibold text-slate-900">{{ $registrationStudent->name }}</p>
+                        <p class="break-words text-sm text-slate-500">{{ $registrationStudent->student_id }} · {{ $registrationStudent->email }}</p>
+                        <p class="mt-1 text-xs text-slate-400">{{ $registrationStudent->program?->code ?? 'No programme' }} · {{ $registrationStudent->plan?->code ?? 'No study plan' }}</p>
+                    </div>
+                    <x-badge tone="brand">{{ $activeSession }} · Semester {{ $activeSemester }}</x-badge>
+                </div>
+                <p class="text-sm text-slate-600">
+                    {{ $registrationStudent->preRegistrations->count() }} course registration(s),
+                    {{ $registrationStudent->preRegistrations->where('status', 'approved')->count() }} approved ·
+                    Submission: {{ ucfirst($registrationStudent->registrationSubmissions->first()?->status ?? 'Not submitted') }}
+                </p>
+                @if ($registrationStudent->preRegistrations->isNotEmpty())
+                    <ul class="space-y-1 text-xs text-slate-500">
+                        @foreach ($registrationStudent->preRegistrations as $registration)
+                            <li>{{ $registration->offering?->course?->code ?? 'Course unavailable' }} — {{ $registration->offering?->course?->name }} ({{ ucfirst($registration->status) }})</li>
+                        @endforeach
+                    </ul>
+                @endif
+                @if ($registrationStudent->preRegistrations->isNotEmpty() || $registrationStudent->registrationSubmissions->isNotEmpty())
+                    <form method="POST" action="{{ route('admin.students.reset-registration', $registrationStudent) }}"
+                        class="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-3"
+                        data-confirm="Clear this student's current-term registration, including approved courses? This cannot be undone.">
+                        @csrf
+                        @method('DELETE')
+                        <input type="hidden" name="session" value="{{ $activeSession }}">
+                        <input type="hidden" name="semester" value="{{ $activeSemester }}">
+                        <p class="text-xs text-rose-800">This removes all course registrations and the submission for this term, including approved courses. The study plan, course requests and other terms are not changed. This cannot be undone.</p>
+                        <label class="flex items-start gap-2 text-xs font-medium text-rose-900">
+                            <input type="checkbox" name="confirm_reset" value="1" required class="checkbox mt-0.5">
+                            I confirm that this student's current-term registration should be cleared.
+                        </label>
+                        <button class="btn-danger btn-sm"><x-icon name="arrow-path" class="size-4" /> Reset current-term registration</button>
+                    </form>
+                @else
+                    <p class="text-sm text-slate-500">No registration to reset for this term.</p>
+                @endif
+            </div>
+        @endif
+    </x-card>
+
     <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <x-card class="xl:col-span-2" pad title="Distribution by Department" subtitle="Courses, students and lecturers per department">
             <div class="-mx-6 overflow-x-auto">

@@ -43,13 +43,26 @@ class ApprovalController extends Controller
     {
         $this->authorizeAdvisee($registration->student);
 
-        $registration->update([
-            'status' => 'approved',
-            'reviewed_by' => auth()->id(),
-            'reviewed_at' => now(),
-        ]);
+        return DB::transaction(function () use ($registration) {
+            $submission = RegistrationSubmission::where('user_id', $registration->user_id)
+                ->where('session', $registration->session)
+                ->where('semester', $registration->semester)
+                ->lockForUpdate()->first();
 
-        return back()->with('status', 'Pre-registration approved for '.$registration->student->name.'.');
+            if (in_array($submission?->status, [RegistrationSubmission::STATUS_REJECTED, RegistrationSubmission::STATUS_RETURNED], true)) {
+                return back()->withErrors([
+                    'registration' => 'The student must revise and resubmit their pre-registration before approval.',
+                ]);
+            }
+
+            $registration->update([
+                'status' => 'approved',
+                'reviewed_by' => auth()->id(),
+                'reviewed_at' => now(),
+            ]);
+
+            return back()->with('status', 'Pre-registration approved for '.$registration->student->name.'.');
+        });
     }
 
     /**
