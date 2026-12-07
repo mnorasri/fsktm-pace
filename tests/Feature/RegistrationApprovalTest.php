@@ -244,7 +244,7 @@ test('the advisor dashboard shows the batch awaiting their decision', function (
     $this->actingAs($advisor)
         ->get(route('advisor.dashboard'))
         ->assertOk()
-        ->assertSee('Not submitted yet')
+        ->assertSee('Pending')
         ->assertSee('Registrations to Approve')
         ->assertSee('Course Title')
         ->assertSee('Total Credits')
@@ -261,7 +261,7 @@ test('the advisor dashboard shows the batch awaiting their decision', function (
     $this->actingAs($advisor)
         ->get(route('advisor.dashboard'))
         ->assertOk()
-        ->assertSee('Awaiting your approval')
+        ->assertSee('Submitted')
         ->assertSee('Approve registration')
         ->assertSee('Approve the whole registration')
         ->assertSee(route('advisor.registrations.batch.approve', $student), false)
@@ -272,6 +272,32 @@ test('the advisor dashboard shows the batch awaiting their decision', function (
         // The per-course buttons step aside for the batch decision.
         ->assertDontSee(route('advisor.registrations.approve', $registration), false)
         ->assertDontSee('Reject course');
+});
+
+test('supervisee registration status follows pending submitted revision and registered stages', function () {
+    [$student, $advisor, $course] = makeBatchStudent();
+    $this->actingAs($student)->post(route('student.pre-registration.store', offerBatchCourse($course)))
+        ->assertSessionHasNoErrors();
+
+    $checkStatus = function (string $label) use ($student, $advisor) {
+        foreach (['advisor.dashboard', 'advisor.dashboard.detail'] as $route) {
+            $this->actingAs($advisor)->get(route($route, ['student' => $student->id]))
+                ->assertOk()->assertSee($label)
+                ->assertViewHas('selected', fn ($row) => $row['registration_status']['label'] === $label)
+                ->assertDontSee('Awaiting your approval')
+                ->assertDontSee('Rejected — revision required');
+        }
+    };
+    $checkStatus('Pending');
+    $this->actingAs($student)->post(route('student.pre-registration.submit'))->assertSessionHasNoErrors();
+    $checkStatus('Submitted');
+    $this->actingAs($advisor)->post(route('advisor.registrations.batch.reject', $student), ['note' => 'Please revise.'])
+        ->assertSessionHasNoErrors();
+    $checkStatus('Revision');
+    $this->actingAs($student)->post(route('student.pre-registration.submit'))->assertSessionHasNoErrors();
+    $checkStatus('Submitted');
+    $this->actingAs($advisor)->post(route('advisor.registrations.batch.approve', $student))->assertSessionHasNoErrors();
+    $checkStatus('Registered');
 });
 
 test('rejecting a registration requires a nonblank reason on both current and legacy endpoints', function (string $endpoint, ?string $reason) {
@@ -334,7 +360,7 @@ test('rejecting a submission preserves confirmed courses and lets the student re
         'reviewed_by' => $advisor->id,
     ]);
     $this->actingAs($advisor)->get(route('advisor.dashboard.detail', ['student' => $student->id]))
-        ->assertOk()->assertSee('Rejected — revision required')->assertSee('Please revise the second course.');
+        ->assertOk()->assertSee('Revision')->assertSee('Please revise the second course.');
 });
 
 test('rejected submissions cannot be approved course by course before resubmission', function (string $status) {

@@ -112,6 +112,11 @@ class Course extends Model
         return $this->hasMany(Offering::class);
     }
 
+    public function isElectiveOption(): bool
+    {
+        return mb_strtoupper((string) $this->course_type_code) === CourseType::ELECTIVE_OPTION;
+    }
+
     /**
      * Prerequisite course codes as an array.
      *

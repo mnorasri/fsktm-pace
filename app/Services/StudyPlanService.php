@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseType;
+use App\Models\PlanCourse;
 use App\Models\StudyPlanEntry;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -56,7 +57,10 @@ class StudyPlanService
         }
 
         return Course::with('courseType')
-            ->where('course_plan_id', $student->plan_id)
+            ->where(fn ($query) => $query
+                ->where('course_plan_id', $student->plan_id)
+                ->orWhereIn('id', PlanCourse::select('course_id')
+                    ->where('course_plan_id', $student->plan_id)->whereNotNull('course_id')))
             ->whereHas('courseType', fn ($query) => $query->where('code', CourseType::ELECTIVE_COURSE))
             ->orderBy('course_code')
             ->get();

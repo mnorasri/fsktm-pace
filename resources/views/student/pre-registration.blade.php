@@ -124,10 +124,10 @@
     </div>
 
     <div class="mt-4">
-        <input type="search" data-filter-input="#offering-list" placeholder="Search courses…" class="input">
+        <input type="search" data-filter-input=":is(#offering-list, #offered-electives)" placeholder="Search courses…" class="input">
     </div>
 
-    {{-- Study plan grid — one row per year: odd semester, (special semester), even semester --}}
+    {{-- Study plan grid — Semester 1, Semester 2, then Special Semester if present. --}}
     @php
         $hasSpecial = \in_array(3, $semesters, true);
     @endphp
@@ -230,6 +230,8 @@
                                                             ? ($submission->status === \App\Models\RegistrationSubmission::STATUS_APPROVED ? 'Approved' : 'Awaiting approval')
                                                             : ($row['awaitingPlan'] ? 'Awaiting approval' : 'Locked') }}
                                                     </button>
+                                                @elseif ($row['electiveOption'])
+                                                    <span class="badge-slate">Elective slot</span>
                                                 @else
                                                     <span class="badge-slate">Not offered</span>
                                                     @if ($course && ! \in_array($entry->status, ['COMPLETED', 'EXEMPTED'], true))
@@ -247,6 +249,45 @@
             </section>
         @endforeach
     </div>
+
+    @if ($offeredElectives->isNotEmpty())
+        <section id="offered-electives" class="mt-6" aria-label="Offered elective courses">
+            <x-card pad title="Offered elective courses"
+                subtitle="Elective courses from your study plan offered in {{ $activeSession }} · Semester {{ $activeSemester }}">
+                <ul class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    @foreach ($offeredElectives as $elective)
+                        <li data-filter-row class="flex flex-wrap items-start gap-3 rounded-2xl border border-slate-200 p-3.5">
+                            <div class="min-w-0 flex-1">
+                                <p class="break-words text-sm font-semibold text-slate-800">{{ $elective['course']->code }} · {{ $elective['course']->name }}</p>
+                                <p class="mt-1 text-xs text-slate-400">
+                                    {{ $elective['course']->credits }} credits · Section {{ $elective['offering']->section }}
+                                    @if ($elective['offering']->lecturer) · {{ $elective['offering']->lecturer->name }} @endif
+                                    @if ($elective['offering']->day) · {{ $elective['offering']->day }} {{ $elective['offering']->time }} @endif
+                                    @if ($elective['offering']->venue) · {{ $elective['offering']->venue }} @endif
+                                </p>
+                                <x-prerequisite-indicator :prerequisites="$elective['prerequisites']" />
+                                @if ($elective['reason'])
+                                    <p class="mt-1 text-xs font-medium text-rose-600">{{ $elective['reason'] }}</p>
+                                @endif
+                            </div>
+                            @if ($elective['selected'])
+                                <x-badge tone="emerald" dot>Selected</x-badge>
+                            @elseif ($elective['addable'])
+                                <form method="POST" action="{{ route('student.pre-registration.store', $elective['offering']) }}" data-scroll-keep>
+                                    @csrf
+                                    <button class="btn-primary btn-sm"><x-icon name="plus" class="size-3.5" /> Add</button>
+                                </form>
+                            @else
+                                <button type="button" class="btn-ghost btn-sm" disabled>
+                                    <x-icon name="lock" class="size-3.5" /> Locked
+                                </button>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            </x-card>
+        </section>
+    @endif
 
     {{-- Registration cart --}}
     <div class="card card-pad mt-6">
@@ -322,4 +363,5 @@
             @endforelse
         </ul>
     </div>
+
 @endsection

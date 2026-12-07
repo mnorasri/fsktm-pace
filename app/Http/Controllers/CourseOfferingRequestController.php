@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use App\Models\CourseOfferingRequest;
+use App\Models\CourseType;
 use App\Models\PlanCourse;
 use App\Models\PreRegistration;
 use App\Models\Setting;
@@ -210,6 +211,7 @@ class CourseOfferingRequestController extends Controller
     private function eligibleCourses(User $student): Builder
     {
         return Course::where('is_active', true)
+            ->where(fn (Builder $courses) => $courses->whereNull('course_type_code')->orWhere('course_type_code', '!=', CourseType::ELECTIVE_OPTION))
             ->where(function (Builder $courses) use ($student) {
                 $courses->whereIn('id', StudyPlanEntry::where('user_id', $student->id)->whereNotNull('course_id')->select('course_id'));
                 if ($student->plan_id) {

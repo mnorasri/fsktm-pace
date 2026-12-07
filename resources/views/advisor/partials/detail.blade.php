@@ -83,28 +83,23 @@
         </div>
 
         <div class="tab-panel panel-pre">
-            @php($submission = $row['submission'])
-            @php($submitted = $submission?->status === 'submitted')
-            @php($awaitingResubmission = in_array($submission?->status, ['rejected', 'returned'], true))
-            @php($termRequests = $row['term_registrations'])
-            @php($termCredits = $row['registration_totals']['credits'])
+            @php
+                $submission = $row['submission'];
+                $submitted = $submission?->status === 'submitted';
+                $awaitingResubmission = in_array($submission?->status, ['rejected', 'returned'], true);
+                $termRequests = $row['term_registrations'];
+                $termCredits = $row['registration_totals']['credits'];
+                $registrationStatus = $row['registration_status'];
+            @endphp
 
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-xs font-bold uppercase tracking-widest text-slate-400">Pre-Registration Requests</h3>
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-[11px] font-semibold text-slate-400">{{ $activeSession }} · Semester {{ $activeSemester }}</span>
-                    @if ($submission)
-                        <x-badge :tone="match ($submission->status) {
-                            'approved' => 'emerald',
-                            'returned', 'rejected' => 'rose',
-                            default => 'amber',
-                        }" dot>
-                            {{ match ($submission->status) { 'submitted' => 'Awaiting your approval', 'returned', 'rejected' => 'Rejected — revision required', default => ucfirst($submission->status) } }}
-                            @if ($submission->submitted_at) · submitted {{ $submission->submitted_at->format('d M Y') }} @endif
-                        </x-badge>
-                    @else
-                        <x-badge tone="slate">Not submitted yet</x-badge>
-                    @endif
+                    <x-badge :tone="$registrationStatus['tone']" dot aria-label="Pre-registration status">
+                        {{ $registrationStatus['label'] }}
+                        @if ($submission?->submitted_at) · submitted {{ $submission->submitted_at->format('d M Y') }} @endif
+                    </x-badge>
                 </div>
             </div>
 
@@ -135,11 +130,14 @@
                                 <td class="px-3 py-2 text-center text-slate-500">{{ $registration->offering->section }}</td>
                                 <td class="px-3 py-2 text-center font-semibold text-slate-700">{{ $registration->credits }}</td>
                                 <td class="px-3 py-2 text-center">
-                                    <x-badge :tone="match ($registration->status) {
-                                        'approved' => 'emerald',
-                                        'rejected' => 'rose',
-                                        default => 'amber',
-                                    }">{{ ucfirst($registration->status) }}</x-badge>
+                                    @php
+                                        $courseStatus = match ($registration->status) {
+                                            'approved' => ['label' => 'Registered', 'tone' => 'emerald'],
+                                            'rejected' => ['label' => 'Revision', 'tone' => 'rose'],
+                                            default => $registrationStatus,
+                                        };
+                                    @endphp
+                                    <x-badge :tone="$courseStatus['tone']">{{ $courseStatus['label'] }}</x-badge>
                                 </td>
                             </tr>
                         @empty

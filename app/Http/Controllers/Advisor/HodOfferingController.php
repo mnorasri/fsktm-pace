@@ -464,6 +464,7 @@ class HodOfferingController extends Controller
 
             $merged = $attached
                 ->concat($fromPlan)
+                ->reject(fn (Course $course) => $course->isElectiveOption())
                 ->sortBy('course_code')
                 ->values();
 
@@ -516,6 +517,12 @@ class HodOfferingController extends Controller
             'course_plan_id' => ['nullable', 'exists:course_plans,id'],
             'year' => ['nullable', 'integer', 'min:1', 'max:8'],
         ]);
+
+        if (Course::findOrFail($validated['course_id'])->isElectiveOption()) {
+            return back()->withErrors([
+                'course_id' => 'Elective option slots (CT07A) cannot be offered. Offer an actual elective course (CT07) instead.',
+            ]);
+        }
 
         $offering = Offering::where('session', $session)
             ->where('semester', $semester)

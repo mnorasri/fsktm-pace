@@ -172,6 +172,14 @@ class DashboardController extends Controller
             'other_registrations' => $otherRequests,
             'pending_registrations' => $student->preRegistrations->where('status', 'pending')->count(),
             'submission' => $submission,
+            'registration_status' => match ($submission?->status) {
+                'submitted' => ['label' => 'Submitted', 'tone' => 'sky'],
+                'rejected', 'returned' => ['label' => 'Revision', 'tone' => 'rose'],
+                'approved' => ['label' => 'Registered', 'tone' => 'emerald'],
+                default => $termRequests->isNotEmpty()
+                    ? ['label' => 'Pending', 'tone' => 'amber']
+                    : ['label' => 'Not submitted yet', 'tone' => 'slate'],
+            },
             'registration_totals' => [
                 'courses' => $counted->count(),
                 'credits' => (int) $counted->sum('credits'),

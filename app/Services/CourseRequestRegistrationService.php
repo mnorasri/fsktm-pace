@@ -33,6 +33,12 @@ class CourseRequestRegistrationService
                 throw ValidationException::withMessages(['course_request' => 'This course is inactive and cannot be offered.']);
             }
 
+            if ($course->isElectiveOption()) {
+                throw ValidationException::withMessages([
+                    'course_request' => 'Elective option slots (CT07A) cannot be offered or registered.',
+                ]);
+            }
+
             $offering = Offering::firstOrCreate(
                 ['course_id' => $course->id, 'session' => $record->session, 'semester' => $record->semester],
                 ['section' => '01', 'capacity' => 40, 'is_offered' => true],

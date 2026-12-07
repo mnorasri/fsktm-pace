@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Models\Course;
 use App\Models\CourseOfferingRequest;
+use App\Models\CourseType;
 use App\Models\Offering;
 use App\Models\PreRegistration;
 use App\Models\RegistrationSubmission;
@@ -53,17 +55,20 @@ class PreRegistrationController extends Controller
 
         // The courses the HoD published for the active term, keyed by course.
         $offerings = Offering::with(['course.courseType', 'lecturer', 'coordinator'])
+            ->whereDoesntHave('course', fn ($query) => $query->where('course_type_code', CourseType::ELECTIVE_OPTION))
             ->where('session', $session)
             ->where('semester', $semester)
             ->where('is_offered', true)
             ->get()
             ->keyBy('course_id');
 
-        // The saved study plan supplies the list — the same odd / special /
-        // even grid the student sees on their Study Plan page — and the
+        // The saved study plan supplies the list; show special semester last
+        // on this page without changing the ordering on other plan screens.
         // offering decides which rows may actually be added this term.
         $entries = $this->plans->entriesFor($student);
         $grid = $this->plans->grid($student, $entries);
+        $semesters = $grid['semesters'];
+        sort($semesters);
 
         $committed = $this->curriculum->totalCommittedCredits($student, $session, $semester);
         $requestedCourseIds = CourseOfferingRequest::where('user_id', $student->id)
@@ -74,8 +79,7 @@ class PreRegistrationController extends Controller
 
         $rows = [];
 
-        foreach ($entries as $entry) {
-            $course = $entry->course;
+        $buildRow = function (?Course $course) use ($offerings, $registrations, $student, $registrationLocked, $submission, $windowOpen, $windowReason, $planApproved, $committed, $requestedCourseIds, $cap, $session, $semester): array {
             $offering = $course ? $offerings->get($course->id) : null;
             $registration = $offering ? $registrations->get($offering->id) : null;
             $selected = $registration !== null;
@@ -87,6 +91,8 @@ class PreRegistrationController extends Controller
 
             if (! $course) {
                 $reason = 'Elective placeholder — replace it in your study plan first.';
+            } elseif ($course->isElectiveOption()) {
+                $reason = 'Elective option slot — choose an offered elective course below.';
             } elseif (! $offering) {
                 $reason = 'Not offered in '.$session.' · Semester '.$semester.'.';
             } elseif (! $selected) {
@@ -107,8 +113,9 @@ class PreRegistrationController extends Controller
                 }
             }
 
-            $rows[$entry->id] = [
+            return [
                 'course' => $course,
+                'electiveOption' => $course?->isElectiveOption() ?? false,
                 'offering' => $offering,
                 'registration' => $registration,
                 'selected' => $selected,
@@ -118,14 +125,21 @@ class PreRegistrationController extends Controller
                 'addable' => $windowOpen && ! $registrationLocked && $planApproved && $offering !== null && ! $selected && $eligible && ! $capBlocked,
                 'reason' => $reason,
             ];
+        };
+        foreach ($entries as $entry) {
+            $rows[$entry->id] = $buildRow($entry->course);
         }
+        $offeredElectives = $this->plans->electiveCoursesFor($student)
+            ->filter(fn (Course $course) => $offerings->has($course->id))
+            ->map(fn (Course $course) => $buildRow($course));
 
         return view('student.pre-registration', [
             'student' => $student,
             'years' => $grid['years'],
-            'semesters' => $grid['semesters'],
+            'semesters' => $semesters,
             'semesterLabels' => StudyPlanService::SEMESTER_LABELS,
             'rows' => $rows,
+            'offeredElectives' => $offeredElectives,
             'registrations' => $registrations,
             'registrationPrerequisites' => $registrations->mapWithKeys(fn (PreRegistration $registration) => [
                 $registration->id => $this->curriculum->prerequisiteStanding($student, $registration->offering->course),
@@ -170,6 +184,12 @@ class PreRegistrationController extends Controller
 
             if ($offering->session !== $session || $offering->semester !== $semester || ! $offering->is_offered) {
                 return back()->withErrors(['offering' => 'That course is not offered in the active term.']);
+            }
+
+            if ($offering->course->isElectiveOption()) {
+                return back()->withErrors([
+                    'offering' => 'Elective option slots (CT07A) cannot be registered. Choose an actual elective course (CT07) instead.',
+                ]);
             }
 
             $existing = $student->preRegistrations()
