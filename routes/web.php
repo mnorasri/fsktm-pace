@@ -169,6 +169,7 @@ Route::middleware(['auth', 'password.changed', 'hod'])->prefix('advisor')->name(
     Route::post('/students/{student}/reset-password', [StudentController::class, 'resetPassword'])->name('students.reset-password');
 
     Route::get('/offering/manage', [HodOfferingController::class, 'manage'])->name('offering.manage');
+    Route::get('/pre-registration/status', [HodOfferingController::class, 'preRegistrationStatus'])->name('pre-registration.status');
     Route::get('/offering/grid', [HodOfferingController::class, 'grid'])->name('offering.grid');
     Route::get('/offering/workload', [HodOfferingController::class, 'workload'])->name('offering.workload');
     Route::get('/offering/export', [HodOfferingController::class, 'export'])->name('offering.export');

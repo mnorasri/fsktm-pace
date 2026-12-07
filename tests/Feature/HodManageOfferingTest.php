@@ -84,8 +84,8 @@ test('manage offering totals the students registered by each PAK group', functio
         ->assertSee('2 student(s)')
         ->assertSee($nurezayana->name)
         ->assertSee('1 student(s)')
-        // The page also totals every PAK group across the term.
-        ->assertSee('Registrations by PAK group')
+        ->assertDontSee('Registrations by PAK group')
+        ->assertSee(route('advisor.pre-registration.status'), false)
         ->assertSee('3 registration(s)');
 });
 
@@ -120,7 +120,7 @@ test('PAK summary counts every assigned student once by current-term submission 
     }
 
     foreach ([[], ['search' => 'No matching courses', 'group' => 'NONE']] as $filters) {
-        $this->actingAs($hod)->get(route('advisor.offering.manage', $filters))->assertOk()
+        $this->actingAs($hod)->get(route('advisor.pre-registration.status', $filters))->assertOk()
             ->assertSee('Total Students')->assertSee('Pending')->assertSee('Submitted')->assertSee('Rejected')->assertSee('Approved')
             ->assertViewHas('totalsByAdvisor', function ($rows) use ($advisor, $otherAdvisor) {
                 $pak = $rows->first(fn ($row) => $row['advisor']?->id === $advisor->id);
@@ -133,6 +133,22 @@ test('PAK summary counts every assigned student once by current-term submission 
                     && $unassigned['students'] === 1 && $unassigned['pending'] === 1;
             });
     }
+});
+
+test('the pre-registration status page is available to admins and HoDs with an empty state', function (string $role, bool $isHod) {
+    $user = User::factory()->create(['role' => $role, 'is_hod' => $isHod]);
+    $this->actingAs($user)->get(route('advisor.pre-registration.status'))->assertOk()
+        ->assertSee('Pre-Registration Status')->assertSee('No students yet')
+        ->assertSee(route('advisor.offering.manage'), false);
+})->with([['admin', false], ['advisor', true]]);
+
+test('the pre-registration status page denies students and ordinary advisors', function (string $role) {
+    $user = User::factory()->create(['role' => $role, 'is_hod' => false]);
+    $this->actingAs($user)->get(route('advisor.pre-registration.status'))->assertForbidden();
+})->with(['student', 'advisor']);
+
+test('the pre-registration status page requires authentication', function () {
+    $this->get(route('advisor.pre-registration.status'))->assertRedirect(route('login'));
 });
 
 test('a PAK group is given a section from 01 to 10', function () {

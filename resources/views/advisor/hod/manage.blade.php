@@ -6,6 +6,9 @@
     <x-page-header title="Manage Offering"
         subtitle="Registered students per course, split by PAK group · give each PAK group its section and lecturer, then a coordinator for the course">
         <x-slot:actions>
+            <a href="{{ route('advisor.pre-registration.status') }}" class="btn-ghost no-print">
+                <x-icon name="chart" class="size-4" /> Pre-Registration Status
+            </a>
             <a href="{{ route('advisor.course-requests.hod.index') }}" class="btn-ghost no-print">
                 <x-icon name="check" class="size-4" /> Course Request Approvals
             </a>
@@ -172,45 +175,6 @@
             @endforeach
         @endif
     </x-card>
-
-    {{-- Unique assigned students and their active-term submission status. --}}
-    @if ($totalsByAdvisor->isNotEmpty())
-        <x-card class="mt-4" title="Registrations by PAK group"
-            subtitle="All assigned students · {{ $activeSession }} · Semester {{ $activeSemester }}. Pending includes students who have not submitted yet. Counts are independent of course filters.">
-            <x-slot:actions>
-                <x-badge tone="brand">{{ $totalsByAdvisor->sum('students') }} student(s)</x-badge>
-            </x-slot:actions>
-
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                @foreach ($totalsByAdvisor as $row)
-                    <div class="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-                        <div class="min-w-0">
-                            <p class="truncate text-xs font-semibold text-slate-700">
-                                {{ $row['advisor']?->name ?? 'No advisor assigned' }}
-                            </p>
-                            <p class="text-[11px] text-slate-400">
-                                {{ $row['advisor'] ? 'PAK group' : 'students without an advisor' }}
-                            </p>
-                        </div>
-                        <dl class="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
-                            @foreach ([
-                                ['students', 'Total Students', 'text-slate-800'],
-                                ['pending', 'Pending', 'text-amber-700'],
-                                ['submitted', 'Submitted', 'text-sky-700'],
-                                ['rejected', 'Rejected', 'text-rose-700'],
-                                ['approved', 'Approved', 'text-emerald-700'],
-                            ] as [$key, $label, $tone])
-                                <div class="rounded-xl bg-slate-50 px-3 py-2">
-                                    <dt class="text-[11px] text-slate-500">{{ $label }}</dt>
-                                    <dd class="mt-1 text-lg font-bold {{ $tone }}">{{ $row[$key] }}</dd>
-                                </div>
-                            @endforeach
-                        </dl>
-                    </div>
-                @endforeach
-            </div>
-        </x-card>
-    @endif
 
     <div class="mt-6 space-y-5">
         @forelse ($groups as $prefix => $items)

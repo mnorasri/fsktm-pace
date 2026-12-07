@@ -148,42 +148,7 @@ class HodOfferingController extends Controller
                 ->values(),
         ]);
 
-        // Count assigned students, not course registrations. This summary covers
-        // the whole active term, independently of the offering search filters.
         $advisors = User::where('role', User::ROLE_ADVISOR)->orderBy('name')->get();
-        $advisorsByStaffId = $advisors->keyBy('staff_id');
-        $totalsByAdvisor = DB::table('users')
-            ->leftJoin('registration_submissions', function (JoinClause $join) use ($session, $semester) {
-                $join->on('registration_submissions.user_id', '=', 'users.id')
-                    ->where('registration_submissions.session', $session)
-                    ->where('registration_submissions.semester', $semester);
-            })
-            ->where('users.role', User::ROLE_STUDENT)
-            ->select('users.advisor_id', 'registration_submissions.status')
-            ->selectRaw('COUNT(*) as students')
-            ->groupBy('users.advisor_id', 'registration_submissions.status')
-            ->get()
-            ->groupBy(fn ($row) => $row->advisor_id ?? '')
-            ->map(function ($rows, $staffId) use ($advisorsByStaffId) {
-                $counts = ['pending' => 0, 'submitted' => 0, 'rejected' => 0, 'approved' => 0];
-                foreach ($rows as $row) {
-                    $status = match ($row->status) {
-                        'submitted' => 'submitted',
-                        'rejected', 'returned' => 'rejected',
-                        'approved' => 'approved',
-                        default => 'pending',
-                    };
-                    $counts[$status] += (int) $row->students;
-                }
-
-                return [
-                    'advisor' => $advisorsByStaffId->get($staffId),
-                    'students' => array_sum($counts),
-                    ...$counts,
-                ];
-            })
-            ->sortByDesc('students')
-            ->values();
 
         // Students whose pre-registration for the active term is awaiting the
         // advisor's decision. An advisor sees only their own advisees; an
@@ -225,7 +190,6 @@ class HodOfferingController extends Controller
             'advisors' => $advisors,
             'groupPanels' => $groupPanels,
             'assignedLecturers' => $assignedLecturers,
-            'totalsByAdvisor' => $totalsByAdvisor,
             'pendingRegistrations' => $pendingRegistrations,
             'offeringSections' => OfferingSection::whereIn('offering_id', $offerings->pluck('id'))
                 ->orderBy('section')
@@ -238,6 +202,50 @@ class HodOfferingController extends Controller
             'activeSemester' => $semester,
             'offeringWindowOpen' => RegistrationSchedule::offeringWindowOpen(),
             'offeringCutoff' => RegistrationSchedule::offeringCutoff(),
+        ]);
+    }
+
+    public function preRegistrationStatus(): View
+    {
+        [$session, $semester] = $this->activeTerm();
+        $advisorsByStaffId = User::where('role', User::ROLE_ADVISOR)->get()->keyBy('staff_id');
+        $totalsByAdvisor = DB::table('users')
+            ->leftJoin('registration_submissions', function (JoinClause $join) use ($session, $semester) {
+                $join->on('registration_submissions.user_id', '=', 'users.id')
+                    ->where('registration_submissions.session', $session)
+                    ->where('registration_submissions.semester', $semester);
+            })
+            ->where('users.role', User::ROLE_STUDENT)
+            ->select('users.advisor_id', 'registration_submissions.status')
+            ->selectRaw('COUNT(*) as students')
+            ->groupBy('users.advisor_id', 'registration_submissions.status')
+            ->get()
+            ->groupBy(fn ($row) => $row->advisor_id ?? '')
+            ->map(function ($rows, $staffId) use ($advisorsByStaffId) {
+                $counts = ['pending' => 0, 'submitted' => 0, 'rejected' => 0, 'approved' => 0];
+                foreach ($rows as $row) {
+                    $status = match ($row->status) {
+                        'submitted' => 'submitted',
+                        'rejected', 'returned' => 'rejected',
+                        'approved' => 'approved',
+                        default => 'pending',
+                    };
+                    $counts[$status] += (int) $row->students;
+                }
+
+                return [
+                    'advisor' => $advisorsByStaffId->get($staffId),
+                    'students' => array_sum($counts),
+                    ...$counts,
+                ];
+            })
+            ->sortByDesc('students')
+            ->values();
+
+        return view('advisor.hod.pre-registration-status', [
+            'totalsByAdvisor' => $totalsByAdvisor,
+            'activeSession' => $session,
+            'activeSemester' => $semester,
         ]);
     }
 
