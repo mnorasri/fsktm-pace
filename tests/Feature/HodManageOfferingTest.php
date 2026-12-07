@@ -89,6 +89,52 @@ test('manage offering totals the students registered by each PAK group', functio
         ->assertSee('3 registration(s)');
 });
 
+test('PAK summary counts every assigned student once by current-term submission status', function () {
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    $hod = User::factory()->create(['role' => 'advisor', 'is_hod' => true, 'staff_id' => 'summary-hod']);
+    $advisor = User::factory()->create(['role' => 'advisor', 'staff_id' => 'summary-pak']);
+    $otherAdvisor = User::factory()->create(['role' => 'advisor', 'staff_id' => 'other-pak']);
+    User::factory()->create(['role' => 'student', 'advisor_id' => $otherAdvisor->staff_id]);
+    User::factory()->create(['role' => 'student', 'advisor_id' => null]);
+
+    foreach ([null, null, 'submitted', 'rejected', 'returned', 'approved'] as $index => $status) {
+        $student = User::factory()->create(['role' => 'student', 'advisor_id' => $advisor->staff_id]);
+        if ($status !== null) {
+            RegistrationSubmission::create(['user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => $status]);
+        }
+        if ($index === 0) {
+            // An old approval does not change the active term's Pending count.
+            RegistrationSubmission::create(['user_id' => $student->id, 'session' => '20262027', 'semester' => '1', 'status' => 'approved']);
+        }
+        if ($index === 1 || $status === 'approved') {
+            foreach ([1, 2] as $number) {
+                $course = Course::create(['code' => 'SUM'.$index.$number, 'name' => 'Summary Course', 'credits' => 3]);
+                $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+                PreRegistration::create([
+                    'user_id' => $student->id, 'offering_id' => $offering->id, 'session' => '20262027',
+                    'semester' => '2', 'status' => $status === 'approved' ? 'approved' : 'pending', 'credits' => 3,
+                ]);
+            }
+        }
+    }
+
+    foreach ([[], ['search' => 'No matching courses', 'group' => 'NONE']] as $filters) {
+        $this->actingAs($hod)->get(route('advisor.offering.manage', $filters))->assertOk()
+            ->assertSee('Total Students')->assertSee('Pending')->assertSee('Submitted')->assertSee('Rejected')->assertSee('Approved')
+            ->assertViewHas('totalsByAdvisor', function ($rows) use ($advisor, $otherAdvisor) {
+                $pak = $rows->first(fn ($row) => $row['advisor']?->id === $advisor->id);
+                $other = $rows->first(fn ($row) => $row['advisor']?->id === $otherAdvisor->id);
+                $unassigned = $rows->first(fn ($row) => $row['advisor'] === null);
+
+                return $pak['students'] === 6 && $pak['pending'] === 2 && $pak['submitted'] === 1
+                    && $pak['rejected'] === 2 && $pak['approved'] === 1
+                    && $other['students'] === 1 && $other['pending'] === 1
+                    && $unassigned['students'] === 1 && $unassigned['pending'] === 1;
+            });
+    }
+});
+
 test('a PAK group is given a section from 01 to 10', function () {
     [$hod, , $norasri] = makeOfferingWithPakGroups();
 

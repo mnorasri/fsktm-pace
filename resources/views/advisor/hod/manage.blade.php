@@ -173,18 +173,17 @@
         @endif
     </x-card>
 
-    {{-- Every PAK group (academic advisor) and the students they registered
-         for the active term, across all the courses offered. --}}
+    {{-- Unique assigned students and their active-term submission status. --}}
     @if ($totalsByAdvisor->isNotEmpty())
         <x-card class="mt-4" title="Registrations by PAK group"
-            subtitle="Students already registered for {{ $activeSession }} · Semester {{ $activeSemester }}, grouped by their academic advisor">
+            subtitle="All assigned students · {{ $activeSession }} · Semester {{ $activeSemester }}. Pending includes students who have not submitted yet. Counts are independent of course filters.">
             <x-slot:actions>
-                <x-badge tone="emerald">{{ $totalsByAdvisor->sum('students') }} registration(s)</x-badge>
+                <x-badge tone="brand">{{ $totalsByAdvisor->sum('students') }} student(s)</x-badge>
             </x-slot:actions>
 
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 @foreach ($totalsByAdvisor as $row)
-                    <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5">
+                    <div class="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
                         <div class="min-w-0">
                             <p class="truncate text-xs font-semibold text-slate-700">
                                 {{ $row['advisor']?->name ?? 'No advisor assigned' }}
@@ -193,7 +192,20 @@
                                 {{ $row['advisor'] ? 'PAK group' : 'students without an advisor' }}
                             </p>
                         </div>
-                        <x-badge tone="brand">{{ $row['students'] }}</x-badge>
+                        <dl class="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                            @foreach ([
+                                ['students', 'Total Students', 'text-slate-800'],
+                                ['pending', 'Pending', 'text-amber-700'],
+                                ['submitted', 'Submitted', 'text-sky-700'],
+                                ['rejected', 'Rejected', 'text-rose-700'],
+                                ['approved', 'Approved', 'text-emerald-700'],
+                            ] as [$key, $label, $tone])
+                                <div class="rounded-xl bg-slate-50 px-3 py-2">
+                                    <dt class="text-[11px] text-slate-500">{{ $label }}</dt>
+                                    <dd class="mt-1 text-lg font-bold {{ $tone }}">{{ $row[$key] }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
                     </div>
                 @endforeach
             </div>
