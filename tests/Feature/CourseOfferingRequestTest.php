@@ -551,7 +551,7 @@ test('HoD approval registers courses with prerequisite warnings or approved extr
     if ($condition === 'prerequisite') {
         $course->update(['prerequisites' => 'PRE101']);
         $this->actingAs($hod)->get(route('advisor.course-requests.hod.index'))->assertOk()
-            ->assertSee('Prerequisite warning — not yet fulfilled')->assertSee('PRE101 · Not completed');
+            ->assertSee('Prerequisite warning — not yet fulfilled')->assertSee('PRE101 · Course name unavailable · Not completed');
         $this->post(route('advisor.course-requests.hod.review', $record), ['decision' => 'approve'])
             ->assertRedirect()->assertSessionHasNoErrors();
 

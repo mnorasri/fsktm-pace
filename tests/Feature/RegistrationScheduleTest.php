@@ -83,7 +83,7 @@ test('every portal shows the schedule in the top bar', function () {
         $this->actingAs($user)
             ->get(route('profile'))
             ->assertOk()
-            ->assertSee('Course offering:')
+            ->assertSee('Course offering by Head of Program:')
             ->assertSee(now()->addDay()->format('d M Y'))
             ->assertSee('Student registration:')
             ->assertSee(now()->addDays(10)->format('d M Y'));

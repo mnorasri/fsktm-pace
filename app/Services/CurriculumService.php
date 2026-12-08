@@ -11,6 +11,8 @@ use Illuminate\Support\Collection;
 
 class CurriculumService
 {
+    private ?Collection $prerequisiteCourseNames = null;
+
     /** Standard credit cap before course-specific extra-credit approvals. */
     public const MAX_CREDITS_PER_TERM = 20;
 
@@ -125,7 +127,7 @@ class CurriculumService
         return ['ok' => empty($missing), 'missing' => $missing];
     }
 
-    /** @return list<array{code: string, status: string, met: bool}> */
+    /** @return list<array{code: string, name: ?string, status: string, met: bool}> */
     public function prerequisiteStanding(User $student, Course $course): array
     {
         $codes = $course->prerequisiteCodes();
@@ -134,12 +136,16 @@ class CurriculumService
         }
 
         $entries = $this->entryMap($student);
+        // Reuse one lightweight catalogue lookup across all course indicators,
+        // including prerequisites that are absent from the student's own plan.
+        $names = $this->prerequisiteCourseNames ??= Course::pluck('course_name_en', 'course_code');
 
-        return array_map(function (string $code) use ($entries): array {
+        return array_map(function (string $code) use ($entries, $names): array {
             $status = $entries->get($code)?->status ?? 'NOT_COMPLETED';
 
             return [
                 'code' => $code,
+                'name' => $names->get($code),
                 'status' => $status,
                 'met' => in_array($status, ['COMPLETED', 'EXEMPTED'], true),
             ];

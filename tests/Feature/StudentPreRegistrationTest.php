@@ -221,13 +221,39 @@ test('students can register despite unmet prerequisites and both student and adv
         'user_id' => $student->id, 'offering_id' => $offering->id, 'status' => 'pending',
     ]);
     $this->get(route('student.pre-registration'))->assertOk()
-        ->assertSee('Prerequisite warning — not yet fulfilled')->assertSee($prerequisite->code.' · Planned');
+        ->assertSee('Prerequisite warning — not yet fulfilled')->assertSee($prerequisite->code.' · '.$prerequisite->name.' · Planned');
     $this->post(route('student.pre-registration.submit'))->assertRedirect()->assertSessionHasNoErrors();
     $this->actingAs($advisor)->get(route('advisor.dashboard.detail', ['student' => $student->id]))
         ->assertOk()->assertSee('Prerequisite warning — not yet fulfilled')
-        ->assertSee($prerequisite->code.' · Planned');
+        ->assertSee($prerequisite->code.' · '.$prerequisite->name.' · Planned');
     $this->get(route('advisor.offering.manage'))->assertOk()
-        ->assertSee('Prerequisite warning — not yet fulfilled')->assertSee($prerequisite->code.' · Planned');
+        ->assertSee('Prerequisite warning — not yet fulfilled')->assertSee($prerequisite->code.' · '.$prerequisite->name.' · Planned');
+});
+
+test('student and advisor prerequisite indicators include names outside the student plan and handle missing catalogue codes safely', function () {
+    [$student, , , , $course] = makePreRegStudent();
+    $advisor = User::factory()->create(['role' => 'advisor']);
+    $student->update(['advisor_id' => $advisor->id]);
+    $prerequisite = Course::create([
+        'code' => 'EXT10103', 'name' => 'External <script>alert("unsafe")</script> Course', 'credits' => 3,
+    ]);
+    $course->update(['prerequisites' => $prerequisite->code.', UNKNOWN101']);
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    $offering = offerInActiveTerm($course);
+    $this->actingAs($student)->post(route('student.pre-registration.store', $offering))->assertSessionHasNoErrors();
+
+    $expected = $prerequisite->code.' · '.$prerequisite->name.' · Not completed';
+    $this->get(route('student.pre-registration'))->assertOk()
+        ->assertSee($expected)
+        ->assertSee('UNKNOWN101 · Course name unavailable · Not completed')
+        ->assertDontSee('<script>alert("unsafe")</script>', false);
+    foreach (['advisor.dashboard', 'advisor.dashboard.detail'] as $route) {
+        $this->actingAs($advisor)->get(route($route, ['student' => $student->id]))->assertOk()
+            ->assertSee($expected)->assertSee('UNKNOWN101 · Course name unavailable · Not completed')
+            ->assertDontSee('<script>alert("unsafe")</script>', false);
+    }
+    $this->assertDatabaseMissing('study_plan_entries', ['user_id' => $student->id, 'course_id' => $prerequisite->id]);
 });
 
 test('fulfilled prerequisites show the completed or exempted status', function (string $status) {
@@ -240,7 +266,7 @@ test('fulfilled prerequisites show the completed or exempted status', function (
 
     $this->actingAs($student->fresh())->get(route('student.pre-registration'))->assertOk()
         ->assertSee('Prerequisites fulfilled')
-        ->assertSee($prerequisite->code.' · '.ucfirst(strtolower($status)))
+        ->assertSee($prerequisite->code.' · '.$prerequisite->name.' · '.ucfirst(strtolower($status)))
         ->assertDontSee('Prerequisite warning — not yet fulfilled');
 })->with(['COMPLETED', 'EXEMPTED']);
 

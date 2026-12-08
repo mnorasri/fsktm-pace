@@ -72,7 +72,7 @@
         <div class="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-[11px] font-medium text-slate-500 sm:px-6 lg:px-8">
             <span class="inline-flex items-center gap-1.5">
                 <x-icon name="book" class="size-3.5 text-slate-400" />
-                Course offering:
+                Course offering by Head of Program:
                 @if ($offeringCutoff)
                     <span class="font-semibold {{ $offeringOpen ? 'text-amber-700' : 'text-slate-600' }}">
                         {{ $offeringOpen ? 'open until' : 'closed' }} {{ $offeringCutoff->format('d M Y') }}

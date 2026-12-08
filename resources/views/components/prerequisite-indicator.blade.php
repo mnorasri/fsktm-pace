@@ -11,7 +11,7 @@
             @foreach ($prerequisites as $prerequisite)
                 <li>
                     <x-badge :tone="$prerequisite['met'] ? 'emerald' : 'amber'">
-                        {{ $prerequisite['code'] }} · {{ str($prerequisite['status'])->replace('_', ' ')->lower()->ucfirst() }}
+                        {{ $prerequisite['code'] }} · {{ $prerequisite['name'] ?? 'Course name unavailable' }} · {{ str($prerequisite['status'])->replace('_', ' ')->lower()->ucfirst() }}
                     </x-badge>
                 </li>
             @endforeach
