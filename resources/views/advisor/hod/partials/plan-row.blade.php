@@ -1,7 +1,8 @@
 @php
-    $tone = match ($row['category']) {
-        'elective' => 'brand',
-        'university' => 'sky',
+    $courseType = $row['course']?->courseType;
+    $tone = match ($courseType?->code) {
+        'CT07', 'CT07A' => 'brand',
+        'CT01' => 'sky',
         default => 'slate',
     };
 @endphp
@@ -14,7 +15,7 @@
         <p class="truncate text-sm font-semibold text-slate-800">{{ $row['code'] }}</p>
         <p class="truncate text-xs text-slate-400">{{ $row['name'] }}</p>
         <div class="mt-1 flex flex-wrap items-center gap-1">
-            <x-badge :tone="$tone">{{ ucfirst($row['category']) }}</x-badge>
+            <x-badge :tone="$tone" :title="$courseType?->code ?? ''">{{ $courseType?->name ?? ($row['course'] ? 'No type assigned' : 'Elective slot') }}</x-badge>
             <x-badge tone="slate">{{ $row['credits'] }} cr</x-badge>
             @unless ($row['slotted'])
                 <x-badge tone="amber" title="Placed by the course's own curriculum semester — use Place to fix it to a term">Course semester</x-badge>
@@ -33,6 +34,7 @@
                 data-field-year="{{ $row['year'] }}"
                 data-field-semester="{{ $row['semester'] }}"
                 data-field-category="{{ $row['category'] }}"
+                data-field-course_type="{{ $row['course']?->courseType ? $row['course']->courseType->code.' — '.$row['course']->courseType->name : 'No type assigned' }}"
                 data-field-credits="{{ $row['credits'] }}">
                 <x-icon name="cog" class="size-3.5" /> Edit
             </button>

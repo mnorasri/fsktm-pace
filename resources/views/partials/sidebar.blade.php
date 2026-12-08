@@ -50,6 +50,7 @@
         @if ($user->isAdvisor())
             <p class="nav-group-label">Advising</p>
             <x-nav-link :href="route('advisor.dashboard')" icon="users" :active="request()->routeIs('advisor.dashboard')">My Supervisees</x-nav-link>
+            <x-nav-link :href="route('advisor.offered-courses.index')" icon="book" :active="request()->routeIs('advisor.offered-courses.*')">Offered Courses</x-nav-link>
             <x-nav-link :href="route('advisor.course-requests.index')" icon="clipboard" :active="request()->routeIs('advisor.course-requests.index')">Course Requests</x-nav-link>
         @endif
 

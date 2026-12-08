@@ -5,6 +5,7 @@ use App\Models\CourseOfferingRequest;
 use App\Models\CoursePlan;
 use App\Models\CourseType;
 use App\Models\Offering;
+use App\Models\PlanCourse;
 use App\Models\Program;
 use App\Models\Setting;
 use App\Models\User;
@@ -36,17 +37,23 @@ function electiveOfferingContext(): array
     return [$advisor, $student, $slot, $elective, $plan];
 }
 
-test('elective option slots are absent from the offering grid and cannot be published', function () {
+test('elective option slots appear as read-only labels in the offering grid and cannot be published', function (bool $placed) {
     [$advisor, , $slot, $elective, $plan] = electiveOfferingContext();
+    if ($placed) {
+        PlanCourse::create(['course_plan_id' => $plan->id, 'course_id' => $slot->id, 'year' => 1, 'semester' => 2, 'category' => 'elective']);
+    } else {
+        $slot->update(['semester' => 0]);
+    }
     $this->actingAs($advisor)->get(route('advisor.offering.grid'))
-        ->assertOk()->assertDontSee($slot->code)->assertSee($elective->code);
+        ->assertOk()->assertSee($slot->code)->assertSee('Elective option slot')->assertSee($elective->code)
+        ->assertDontSee('name="course_id" value="'.$slot->id.'"', false);
     $this->post(route('advisor.offering.toggle'), ['course_id' => $slot->id, 'course_plan_id' => $plan->id])
         ->assertSessionHasErrors(['course_id' => 'Elective option slots (CT07A) cannot be offered. Offer an actual elective course (CT07) instead.']);
     $this->assertDatabaseMissing('offerings', ['course_id' => $slot->id]);
     $this->post(route('advisor.offering.toggle'), ['course_id' => $elective->id, 'course_plan_id' => $plan->id])
         ->assertSessionHasNoErrors();
     $this->assertDatabaseHas('offerings', ['course_id' => $elective->id, 'is_offered' => true]);
-});
+})->with([true, false]);
 
 test('legacy published elective slots cannot be added by students or shown as offered', function () {
     [, $student, $slot] = electiveOfferingContext();

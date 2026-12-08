@@ -201,8 +201,8 @@
                                 <p class="truncate text-sm font-semibold text-slate-800">{{ $row['code'] }}</p>
                                 <p class="truncate text-xs text-slate-400">{{ $row['name'] }}</p>
                                 <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                                    <span class="text-[11px] text-slate-400">{{ $row['credits'] }} cr · {{ $row['course']?->courseType?->name ?? 'Unset' }}</span>
-                                    <x-badge tone="brand">{{ ucfirst($row['category']) }}</x-badge>
+                                    <span class="text-[11px] text-slate-400">{{ $row['credits'] }} cr</span>
+                                    <x-badge tone="slate" :title="$row['course']?->courseType?->code ?? ''">{{ $row['course']?->courseType?->name ?? ($row['course'] ? 'No type assigned' : 'Elective slot') }}</x-badge>
                                 </div>
                             </div>
                             <div class="flex shrink-0 items-center gap-1">
@@ -213,6 +213,7 @@
                                         data-field-year="1"
                                         data-field-semester="1"
                                         data-field-category="{{ $row['category'] }}"
+                                        data-field-course_type="{{ $row['course']?->courseType ? $row['course']->courseType->code.' — '.$row['course']->courseType->name : 'No type assigned' }}"
                                         data-field-credits="{{ $row['credits'] }}">
                                         <x-icon name="calendar" class="size-3.5" /> Place
                                     </button>
@@ -346,7 +347,8 @@ BIK 29903</pre>
                         <select name="course_id" class="select" required>
                             <option value="">— Choose a course —</option>
                             @foreach ($courses as $course)
-                                <option value="{{ $course->id }}">
+                                <option value="{{ $course->id }}" data-category="{{ $course->plan_category }}"
+                                    data-course-type="{{ $course->courseType ? $course->courseType->code.' — '.$course->courseType->name : 'No type assigned' }}">
                                     {{ $course->code }} — {{ $course->name }} ({{ $course->credits }} cr)
                                 </option>
                             @endforeach
@@ -354,12 +356,10 @@ BIK 29903</pre>
                     </label>
 
                     <label class="block">
-                        <span class="label">Category</span>
-                        <select name="category" class="select">
-                            <option value="required">Required</option>
-                            <option value="elective">Elective</option>
-                            <option value="university">University</option>
-                        </select>
+                        <span class="label">Course category / Type</span>
+                        <input type="hidden" name="category" value="required">
+                        <input type="text" name="course_type" class="input bg-slate-50" value="Choose a course first" readonly>
+                        <p class="mt-1 text-xs text-slate-400">Automatically taken from the course directory.</p>
                         <p data-term-hint class="mt-1.5 hidden rounded-xl bg-brand-50 px-2.5 py-1.5 text-[11px] font-medium text-brand-700">
                             Electives are added without a year or semester — they wait in
                             <span class="font-semibold">Courses without a term</span>.
@@ -395,7 +395,7 @@ BIK 29903</pre>
             </form>
         </x-modal>
 
-        {{-- Edit a placed row: move it to another term, change category/credits --}}
+        {{-- Edit a placed row: category follows the course directory type. --}}
         <x-modal id="edit-plan-row" title="Edit study plan row" subtitle="{{ $plan->code }}">
             <form method="POST" action="">
                 @csrf
@@ -418,12 +418,9 @@ BIK 29903</pre>
                         </select>
                     </label>
                     <label class="block">
-                        <span class="label">Category</span>
-                        <select name="category" class="select" required>
-                            <option value="required">Required</option>
-                            <option value="elective">Elective</option>
-                            <option value="university">University</option>
-                        </select>
+                        <span class="label">Course category / Type</span>
+                        <input type="text" name="course_type" class="input bg-slate-50" readonly>
+                        <p class="mt-1 text-xs text-slate-400">Automatically taken from the course directory.</p>
                     </label>
                     <label class="block">
                         <span class="label">Credits</span>

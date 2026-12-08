@@ -500,7 +500,6 @@ class HodOfferingController extends Controller
 
             $merged = $attached
                 ->concat($fromPlan)
-                ->reject(fn (Course $course) => $course->isElectiveOption())
                 ->sortBy('course_code')
                 ->values();
 

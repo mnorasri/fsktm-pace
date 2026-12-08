@@ -225,11 +225,16 @@
          * ---------------------------------------------------------- */
         document.querySelectorAll('form[data-plan-course-form]').forEach((form) => {
             const category = form.querySelector('[name="category"]');
+            const course = form.querySelector('[name="course_id"]');
+            const courseType = form.querySelector('[name="course_type"]');
             const placeInTerm = form.querySelector('[name="place_in_term"]');
             const termFields = form.querySelectorAll('[data-term-field]');
             const hint = form.querySelector('[data-term-hint]');
 
             const syncTermFields = () => {
+                const option = course?.selectedOptions[0];
+                if (category) category.value = option?.dataset.category || 'required';
+                if (courseType) courseType.value = option?.dataset.courseType || 'Choose a course first';
                 // "Place" is an explicit request for a term; every other add is
                 // either an elective without one or a normal term placement.
                 const ignoreTerm = category?.value === 'elective' && placeInTerm?.value !== '1';
@@ -242,7 +247,9 @@
                 hint?.classList.toggle('hidden', !ignoreTerm);
             };
 
-            category?.addEventListener('change', syncTermFields);
+            course?.addEventListener('change', syncTermFields);
+            form.addEventListener('edit-fields-populated', syncTermFields);
+            form.addEventListener('reset', () => requestAnimationFrame(syncTermFields));
             syncTermFields();
 
             // The shared modal opener fills the form from data-* attributes

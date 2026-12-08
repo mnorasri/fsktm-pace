@@ -12,6 +12,7 @@ use App\Http\Controllers\Advisor\DashboardController as AdvisorDashboardControll
 use App\Http\Controllers\Advisor\HodCourseController;
 use App\Http\Controllers\Advisor\HodOfferingController;
 use App\Http\Controllers\Advisor\HodStudyPlanController;
+use App\Http\Controllers\Advisor\OfferedCourseController;
 use App\Http\Controllers\Auth\ForcePasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CourseOfferingRequestController;
@@ -137,6 +138,7 @@ Route::middleware(['auth', 'password.changed', 'role:advisor'])->prefix('advisor
     Route::get('/course-requests', [CourseOfferingRequestController::class, 'advisorIndex'])->name('course-requests.index');
     Route::post('/course-requests/{courseRequest}/review', [CourseOfferingRequestController::class, 'advisorReview'])->name('course-requests.review');
     Route::get('/', [AdvisorDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/offered-courses', [OfferedCourseController::class, 'index'])->name('offered-courses.index');
     // The detail panel for one supervisee, returned as a fragment so the
     // dashboard can swap it in without reloading the page.
     Route::get('/detail', [AdvisorDashboardController::class, 'detail'])->name('dashboard.detail');

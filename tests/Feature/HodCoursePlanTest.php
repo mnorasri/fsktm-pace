@@ -260,6 +260,8 @@ test('a head of department can add an existing course to a plan', function () {
 test('a course added as an elective ignores the chosen year and semester', function () {
     [$hod, , , $plan] = makeHodWithPlan();
     $course = makePlanCourse('BIK 29803');
+    CourseType::firstOrCreate(['code' => CourseType::ELECTIVE_COURSE], ['name' => 'Elective Course']);
+    $course->update(['course_type_code' => CourseType::ELECTIVE_COURSE]);
 
     $this->actingAs($hod)
         ->post(route('advisor.plans.courses.store', $plan), [
@@ -288,6 +290,8 @@ test('a course added as an elective ignores the chosen year and semester', funct
 test('an elective can still be given a term when it is placed explicitly', function () {
     [$hod, , , $plan] = makeHodWithPlan();
     $course = makePlanCourse('BIK 29813');
+    CourseType::firstOrCreate(['code' => CourseType::ELECTIVE_COURSE], ['name' => 'Elective Course']);
+    $course->update(['course_type_code' => CourseType::ELECTIVE_COURSE]);
 
     $this->actingAs($hod)
         ->post(route('advisor.plans.courses.store', $plan), [
@@ -348,7 +352,7 @@ test('a placed course can be moved to another term and removed', function () {
         'id' => $slot->id,
         'year' => 3,
         'semester' => 2,
-        'category' => 'elective',
+        'category' => 'required',
         'credits' => 4,
     ]);
 
@@ -357,6 +361,57 @@ test('a placed course can be moved to another term and removed', function () {
         ->assertRedirect();
 
     $this->assertDatabaseMissing('plan_courses', ['id' => $slot->id]);
+});
+
+test('add and edit derive category from the directory type rather than submitted overrides', function (string $type, string $category) {
+    [$hod, , , $plan] = makeHodWithPlan();
+    CourseType::firstOrCreate(['code' => $type], ['name' => 'Directory Type '.$type]);
+    $course = makePlanCourse('AUTO10103', 1, null, ['course_type_code' => $type]);
+
+    $this->actingAs($hod)->post(route('advisor.plans.courses.store', $plan), [
+        'course_id' => $course->id, 'year' => 1, 'semester' => 1,
+        'category' => 'forged-category', 'place_in_term' => 1,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $slot = $plan->planCourses()->where('course_id', $course->id)->firstOrFail();
+    expect($slot->category)->toBe($category);
+
+    $this->put(route('advisor.plans.courses.update', [$plan, $slot]), [
+        'year' => 2, 'semester' => 2, 'category' => 'forged-category',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($slot->refresh()->category)->toBe($category);
+    $this->put(route('advisor.plans.courses.update', [$plan, $slot]), [
+        'year' => 2, 'semester' => 1,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($slot->refresh()->category)->toBe($category);
+
+    $this->get(route('advisor.plans.index', ['plan_id' => $plan->id]))->assertOk()
+        ->assertSee('Course category / Type')
+        ->assertSee('title="'.$type.'"', false)
+        ->assertSee('Automatically taken from the course directory.')
+        ->assertSee('data-course-type="'.$type.' — Directory Type '.$type.'"', false)
+        ->assertDontSee('<select name="category"', false);
+})->with([
+    'university' => ['CT01', 'university'],
+    'required' => ['CT02', 'required'],
+    'elective' => ['CT07', 'elective'],
+    'elective slot' => ['CT07A', 'elective'],
+]);
+
+test('placed and unplaced badges use the course type even when a stored category is outdated', function () {
+    [$hod, , , $plan] = makeHodWithPlan();
+    CourseType::create(['code' => 'CT03', 'name' => 'Faculty Core']);
+    foreach ([true, false] as $placed) {
+        $course = makePlanCourse($placed ? 'TYPE10103' : 'TYPE10203', 1, null, ['course_type_code' => 'CT03']);
+        PlanCourse::create([
+            'course_plan_id' => $plan->id, 'course_id' => $course->id,
+            'year' => $placed ? 1 : null, 'semester' => $placed ? 1 : null,
+            'category' => 'elective', 'credits' => 3,
+        ]);
+    }
+
+    $response = $this->actingAs($hod)->get(route('advisor.plans.index', ['plan_id' => $plan->id]))->assertOk();
+    expect(substr_count($response->getContent(), 'title="CT03"'))->toBe(2);
+    $response->assertSee('Faculty Core')->assertSee('Courses without a term');
 });
 
 test('an attached course can be pinned to a term and detached from the plan', function () {

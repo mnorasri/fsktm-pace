@@ -66,7 +66,9 @@ class HodStudyPlanController extends Controller
             'semesters' => $grid['semesters'],
             'maxYear' => $grid['maxYear'],
             'unplaced' => $rows->where('placed', false)->values(),
-            'courses' => Course::with('courseType')->orderBy('course_code')->get(),
+            'courses' => Course::with('courseType')->orderBy('course_code')->get()->each(function (Course $course) {
+                $course->plan_category = $this->defaultCategory($course);
+            }),
             'programs' => Program::with('department')->orderBy('code')->get(),
             'semesterLabels' => self::SEMESTER_LABELS,
             'totals' => [
@@ -120,9 +122,7 @@ class HodStudyPlanController extends Controller
 
         $course = Course::findOrFail($request->integer('course_id'));
 
-        $category = $request->filled('category')
-            ? $request->string('category')->value()
-            : $this->defaultCategory($course);
+        $category = $this->defaultCategory($course);
 
         // "Place" is an explicit request for a term, so it keeps its year and
         // semester even when the row is an elective.
@@ -131,7 +131,6 @@ class HodStudyPlanController extends Controller
         $data = $request->validate([
             'year' => [$ignoreTerm ? 'nullable' : 'required', 'integer', 'min:1', 'max:8'],
             'semester' => [$ignoreTerm ? 'nullable' : 'required', 'integer', 'in:1,2,3'],
-            'category' => ['nullable', 'in:required,elective,university'],
             'credits' => ['nullable', 'integer', 'min:0', 'max:20'],
         ]);
 
@@ -249,8 +248,8 @@ class HodStudyPlanController extends Controller
     }
 
     /**
-     * Move a placed course to another year/semester, or change its category and
-     * credits. Applies to real courses and to the elective placeholder slots.
+     * Move a placed course or change its credits. Its category follows the
+     * course directory type; orphaned placeholder rows retain their category.
      */
     public function updateCourse(Request $request, CoursePlan $plan, PlanCourse $planCourse): RedirectResponse
     {
@@ -259,10 +258,12 @@ class HodStudyPlanController extends Controller
         $data = $request->validate([
             'year' => ['required', 'integer', 'min:1', 'max:8'],
             'semester' => ['required', 'integer', 'in:1,2,3'],
-            'category' => ['required', 'in:required,elective,university'],
             'credits' => ['nullable', 'integer', 'min:0', 'max:20'],
         ]);
 
+        $data['category'] = $planCourse->course
+            ? $this->defaultCategory($planCourse->course)
+            : $planCourse->category;
         $planCourse->update($data);
 
         $label = $planCourse->course?->code ?? $planCourse->placeholder_key ?? 'Row';

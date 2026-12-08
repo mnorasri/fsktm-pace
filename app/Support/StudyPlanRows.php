@@ -24,21 +24,14 @@ class StudyPlanRows
      */
     public function for(CoursePlan $plan): Collection
     {
-        $slots = $plan->planCourses()
-            ->with('course.courseType')
-            ->orderBy('year')
-            ->orderBy('semester')
-            ->orderBy('id')
-            ->get();
+        $plan->loadMissing(['planCourses.course.courseType', 'courses.courseType']);
+        $slots = $plan->planCourses->sortBy([['year', 'asc'], ['semester', 'asc'], ['id', 'asc']]);
 
         $pinnedIds = $slots->pluck('course_id')->filter()->all();
 
-        $attached = $plan->courses()
-            ->with('courseType')
-            ->whereNotIn('id', $pinnedIds)
-            ->orderBy('semester')
-            ->orderBy('course_code')
-            ->get();
+        $attached = $plan->courses
+            ->reject(fn (Course $course) => in_array($course->id, $pinnedIds, true))
+            ->sortBy([['semester', 'asc'], ['course_code', 'asc']]);
 
         $rows = collect();
 

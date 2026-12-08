@@ -93,13 +93,13 @@
                 // not from the course's own curriculum semester.
                 $placed = $plan->courses->filter(fn ($course) => $course->plan_year !== null && $course->plan_semester !== null)->values();
                 $unplaced = $plan->courses->reject(fn ($course) => $course->plan_year !== null && $course->plan_semester !== null)->values();
-                $electives = $unplaced->filter(fn ($course) => (int) $course->semester === 0 || (int) $course->semester >= 11)->values();
-                $withoutTerm = $unplaced->reject(fn ($course) => (int) $course->semester === 0 || (int) $course->semester >= 11)->values();
+                $electives = $unplaced->filter(fn ($course) => ! $course->isElectiveOption() && ((int) $course->semester === 0 || (int) $course->semester >= 11))->values();
+                $withoutTerm = $unplaced->reject(fn ($course) => ! $course->isElectiveOption() && ((int) $course->semester === 0 || (int) $course->semester >= 11))->values();
                 $maxYear = (int) ($placed->max('plan_year') ?? 0);
                 if ($maxYear < 1) { $maxYear = 1; }
                 $hasSpecial = $placed->contains(fn ($course) => (int) $course->plan_semester === 3);
                 $semesters = $hasSpecial ? [1, 2, 3] : [1, 2];
-                $offeredCount = $plan->courses->filter(fn ($course) => isset($existing[$course->id]))->count();
+                $offeredCount = $plan->courses->filter(fn ($course) => ! $course->isElectiveOption() && isset($existing[$course->id]))->count();
                 $planSubtitle = $plan->name
                     .' · '.($plan->program?->name ?? 'No programme')
                     .($plan->program?->department ? ' ('.$plan->program->department->code.')' : '');
