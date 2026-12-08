@@ -51,7 +51,7 @@ class DashboardController extends Controller
             'registrations' => $registrations,
             'submission' => RegistrationSubmission::forTerm($student, $session, $semester),
             'committedCredits' => $curriculum->committedCredits($student, $session, $semester),
-            'creditCap' => CurriculumService::MAX_CREDITS_PER_TERM,
+            'creditCap' => $curriculum->creditLimit($student, $session, $semester),
             'upcoming' => $nextTerm,
             'activeSession' => $session,
             'activeSemester' => $semester,

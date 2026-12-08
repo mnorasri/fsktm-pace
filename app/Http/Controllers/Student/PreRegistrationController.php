@@ -75,7 +75,7 @@ class PreRegistrationController extends Controller
             ->where('session', $session)->where('semester', $semester)
             ->whereIn('status', [CourseOfferingRequest::PENDING_ADVISOR, CourseOfferingRequest::PENDING_HOD, CourseOfferingRequest::APPROVED])
             ->pluck('course_id')->flip();
-        $cap = CurriculumService::MAX_CREDITS_PER_TERM;
+        $cap = $this->curriculum->creditLimit($student, $session, $semester);
 
         $rows = [];
 
@@ -202,11 +202,12 @@ class PreRegistrationController extends Controller
 
             $committed = $this->curriculum->totalCommittedCredits($student, $session, $semester, $offering->course_id);
 
-            if ($committed + $offering->course->credits > CurriculumService::MAX_CREDITS_PER_TERM) {
-                $remaining = max(0, CurriculumService::MAX_CREDITS_PER_TERM - $committed);
+            $limit = $this->curriculum->creditLimit($student, $session, $semester, $offering->course_id);
+            if ($committed + $offering->course->credits > $limit) {
+                $remaining = max(0, $limit - $committed);
 
                 return back()->withErrors([
-                    'offering' => 'Credit cap reached. You may only add '.$remaining.' more credit(s) this term (maximum '.CurriculumService::MAX_CREDITS_PER_TERM.').',
+                    'offering' => 'Credit cap reached. You may only add '.$remaining.' more credit(s) this term (maximum '.$limit.').',
                 ]);
             }
 

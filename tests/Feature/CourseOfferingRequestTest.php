@@ -11,6 +11,8 @@ use App\Models\RegistrationSubmission;
 use App\Models\Setting;
 use App\Models\StudyPlanEntry;
 use App\Models\User;
+use App\Services\CourseRequestRegistrationService;
+use App\Services\CurriculumService;
 use App\Support\RegistrationSchedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -172,14 +174,14 @@ test('duplicate requests for the same course and term are rejected', function ()
     $this->assertDatabaseCount('course_offering_requests', 1);
 });
 
-test('new requests enforce the combined registration and outstanding request credit limit', function (int $registeredCredits, int $requestedCredits, string $status, bool $allowed) {
+test('students may request courses regardless of registered and outstanding request credits', function (int $registeredCredits, int $requestedCredits, string $status) {
     [$student, , , $course] = courseRequestFixture();
     if ($registeredCredits > 0) {
         $registeredCourse = Course::create(['code' => 'LOAD101', 'name' => 'Existing registration', 'credits' => $registeredCredits]);
         $offering = Offering::create(['course_id' => $registeredCourse->id, 'session' => '2026/2027', 'semester' => '1']);
         PreRegistration::create([
             'user_id' => $student->id, 'offering_id' => $offering->id,
-            'session' => '2026/2027', 'semester' => '1', 'credits' => $registeredCredits, 'status' => 'pending',
+            'session' => '2026/2027', 'semester' => '1', 'credits' => $registeredCredits, 'status' => 'approved',
         ]);
     }
     if ($requestedCredits > 0) {
@@ -192,22 +194,122 @@ test('new requests enforce the combined registration and outstanding request cre
         'course_id' => $course->id, 'reason' => 'Needed for graduation.',
     ]);
 
-    if ($allowed) {
-        $response->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertDatabaseCount('course_offering_requests', $before + 1);
-    } else {
-        $response->assertSessionHasErrors('course_id');
-        $this->assertDatabaseCount('course_offering_requests', $before);
-    }
+    $response->assertRedirect()->assertSessionHasNoErrors();
+    $this->assertDatabaseCount('course_offering_requests', $before + 1);
+    $this->assertDatabaseHas('course_offering_requests', [
+        'user_id' => $student->id, 'course_id' => $course->id, 'status' => 'pending_advisor',
+    ]);
 })->with([
-    'registrations alone exceed cap' => [18, 0, 'pending_advisor', false],
-    'pending advisor request exceeds cap' => [15, 3, 'pending_advisor', false],
-    'pending HoD request exceeds cap' => [15, 3, 'pending_hod', false],
-    'approved unregistered request reserves credits' => [15, 3, 'approved', false],
-    'exactly 20 is allowed' => [14, 3, 'pending_advisor', true],
-    'rejected request releases credits' => [17, 3, 'rejected', true],
-    'requests alone exceed cap' => [0, 18, 'pending_hod', false],
+    'already registered 20 credits' => [20, 0, 'pending_advisor'],
+    'registrations alone exceed cap' => [18, 0, 'pending_advisor'],
+    'pending advisor request exceeds cap' => [15, 3, 'pending_advisor'],
+    'pending HoD request exceeds cap' => [15, 3, 'pending_hod'],
+    'approved unregistered request reserves credits' => [15, 3, 'approved'],
+    'exactly 20 is allowed' => [14, 3, 'pending_advisor'],
+    'rejected request releases credits' => [17, 3, 'rejected'],
+    'requests alone exceed cap' => [0, 18, 'pending_hod'],
 ]);
+
+test('extra credit is flagged automatically and only final HoD approval permits registration over 20', function (int $load, int $extra) {
+    [$student, $advisor, $hod, $course] = courseRequestFixture();
+    $loadCourse = Course::create(['code' => 'EXLOAD20', 'name' => 'Current Load', 'credits' => $load]);
+    $loadOffering = Offering::create(['course_id' => $loadCourse->id, 'session' => '2026/2027', 'semester' => '1']);
+    PreRegistration::create(['user_id' => $student->id, 'offering_id' => $loadOffering->id, 'session' => '2026/2027', 'semester' => '1', 'credits' => $load, 'status' => 'approved']);
+    $curriculum = app(CurriculumService::class);
+
+    $this->actingAs($student)->post(route('student.course-requests.store'), [
+        'course_id' => $course->id, 'reason' => 'Extra credits needed for graduation.',
+        'extra_credit_status' => 'approved', 'extra_credits' => 99,
+    ])->assertSessionHasNoErrors();
+    $record = CourseOfferingRequest::where('user_id', $student->id)->where('course_id', $course->id)->firstOrFail();
+    expect($record->extra_credit_status)->toBe('pending')->and($record->extra_credits)->toBe($extra);
+    expect($curriculum->creditLimit($student, '2026/2027', '1'))->toBe(20);
+    $this->get(route('student.course-requests.index'))->assertOk()->assertSee('Extra Credit — Pending');
+    $this->actingAs($advisor)->get(route('advisor.course-requests.index'))->assertOk()->assertSee('Extra Credit — Pending');
+    $this->post(route('advisor.course-requests.review', $record), ['decision' => 'forward', 'note' => 'Recommended.'])->assertSessionHasNoErrors();
+    expect($record->refresh()->extra_credit_status)->toBe('pending');
+    expect($curriculum->creditLimit($student, '2026/2027', '1'))->toBe(20);
+    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index'))->assertOk()->assertSee('Extra Credit — Pending');
+    $this->post(route('advisor.course-requests.hod.review', $record), ['decision' => 'approve'])->assertSessionHasNoErrors();
+
+    expect($record->refresh()->status)->toBe('approved')
+        ->and($record->extra_credit_status)->toBe('approved')->and($record->extra_credits)->toBe($extra);
+    expect($curriculum->committedCredits($student, '2026/2027', '1'))->toBe($load + 3);
+    expect($curriculum->creditLimit($student, '2026/2027', '1'))->toBe(20 + $extra);
+    expect($curriculum->creditLimit($student, '2026/2027', '2'))->toBe(20);
+    $this->actingAs($student)->get(route('student.course-requests.index'))->assertOk()->assertSee('Extra Credit — Approved');
+    $this->get(route('student.pre-registration'))->assertOk()->assertViewHas('cap', 20 + $extra);
+    $this->get(route('student.dashboard'))->assertOk()->assertViewHas('creditCap', 20 + $extra);
+    $unrelated = Course::create(['code' => 'EXOTHER', 'name' => 'Unapproved Extra Course', 'credits' => 1]);
+    $unrelatedOffering = Offering::create(['course_id' => $unrelated->id, 'session' => '2026/2027', 'semester' => '1']);
+    $this->post(route('student.pre-registration.store', $unrelatedOffering))->assertSessionHasErrors('offering');
+    $this->assertDatabaseMissing('pre_registrations', ['user_id' => $student->id, 'offering_id' => $unrelatedOffering->id]);
+
+    app(CourseRequestRegistrationService::class)->register($record);
+    $this->assertDatabaseCount('pre_registrations', 2);
+    expect($curriculum->creditLimit($student, '2026/2027', '1'))->toBe(20 + $extra);
+})->with([[18, 1], [20, 3]]);
+
+test('rejecting an extra-credit request does not increase the permitted credit limit', function (string $reviewer) {
+    [$student, $advisor, $hod, $course] = courseRequestFixture();
+    $record = pendingCourseRequest($student, $course, $reviewer === 'hod');
+    $record->update(['extra_credit_status' => 'pending', 'extra_credits' => 3]);
+    $this->actingAs($reviewer === 'hod' ? $hod : $advisor)
+        ->post(route($reviewer === 'hod' ? 'advisor.course-requests.hod.review' : 'advisor.course-requests.review', $record), [
+            'decision' => 'reject', 'note' => 'Extra load not recommended.',
+        ])->assertSessionHasNoErrors();
+    expect($record->refresh()->status)->toBe('rejected')->and($record->extra_credit_status)->toBe('rejected');
+    expect(app(CurriculumService::class)->creditLimit($student, '2026/2027', '1'))->toBe(20);
+    $this->assertDatabaseMissing('pre_registrations', ['user_id' => $student->id]);
+})->with(['advisor', 'hod']);
+
+test('HoD approval recalculates extra credit when the registered load has grown since the request', function () {
+    [$student, , $hod, $course] = courseRequestFixture();
+    $record = pendingCourseRequest($student, $course, true);
+    expect($record->extra_credit_status)->toBeNull();
+    $load = Course::create(['code' => 'GROWN20', 'name' => 'Added after requesting', 'credits' => 20]);
+    $offering = Offering::create(['course_id' => $load->id, 'session' => '2026/2027', 'semester' => '1']);
+    PreRegistration::create(['user_id' => $student->id, 'offering_id' => $offering->id, 'session' => '2026/2027', 'semester' => '1', 'status' => 'approved', 'credits' => 20]);
+    $this->actingAs($hod)->post(route('advisor.course-requests.hod.review', $record), ['decision' => 'approve'])->assertSessionHasNoErrors();
+    expect($record->refresh()->extra_credit_status)->toBe('approved')->and($record->extra_credits)->toBe(3);
+    expect(app(CurriculumService::class)->committedCredits($student, '2026/2027', '1'))->toBe(23);
+});
+
+test('multiple approved extra-credit courses increase the limit only for their student and term', function () {
+    [$student, , $hod, $first, $plan] = courseRequestFixture();
+    $load = Course::create(['code' => 'MULTI20', 'name' => 'Base Load', 'credits' => 20]);
+    $offering = Offering::create(['course_id' => $load->id, 'session' => '2026/2027', 'semester' => '1']);
+    PreRegistration::create(['user_id' => $student->id, 'offering_id' => $offering->id, 'session' => '2026/2027', 'semester' => '1', 'status' => 'approved', 'credits' => 20]);
+    $second = Course::create(['code' => 'EXTRA203', 'name' => 'Second Extra Course', 'credits' => 3, 'course_plan_id' => $plan->id]);
+    $curriculum = app(CurriculumService::class);
+    foreach ([$first, $second] as $course) {
+        $record = pendingCourseRequest($student, $course, true);
+        $this->actingAs($hod)->post(route('advisor.course-requests.hod.review', $record), ['decision' => 'approve'])->assertSessionHasNoErrors();
+        expect($record->refresh()->extra_credits)->toBe(3);
+    }
+    expect($curriculum->committedCredits($student, '2026/2027', '1'))->toBe(26);
+    expect($curriculum->creditLimit($student, '2026/2027', '1'))->toBe(26);
+    $other = User::factory()->create(['role' => 'student']);
+    expect($curriculum->creditLimit($other, '2026/2027', '1'))->toBe(20);
+    expect($curriculum->creditLimit($student, '2025/2026', '1'))->toBe(20);
+
+    // Resetting registration does not turn historical approvals into free
+    // capacity for unrelated courses.
+    $student->preRegistrations()->delete();
+    expect($curriculum->creditLimit($student, '2026/2027', '1'))->toBe(20);
+    expect($curriculum->creditLimit($student, '2026/2027', '1', $first->id))->toBe(23);
+});
+
+test('a normal course request does not acquire extra-credit approval or change the standard limit', function () {
+    [$student, $advisor, $hod, $course] = courseRequestFixture();
+    $this->actingAs($student)->post(route('student.course-requests.store'), ['course_id' => $course->id, 'reason' => 'Normal request.'])->assertSessionHasNoErrors();
+    $record = CourseOfferingRequest::where('user_id', $student->id)->firstOrFail();
+    expect($record->extra_credit_status)->toBeNull()->and($record->extra_credits)->toBe(0);
+    $this->actingAs($advisor)->post(route('advisor.course-requests.review', $record), ['decision' => 'forward', 'note' => 'Recommended.'])->assertSessionHasNoErrors();
+    $this->actingAs($hod)->post(route('advisor.course-requests.hod.review', $record), ['decision' => 'approve'])->assertSessionHasNoErrors();
+    expect($record->refresh()->extra_credit_status)->toBeNull();
+    expect(app(CurriculumService::class)->creditLimit($student, '2026/2027', '1'))->toBe(20);
+});
 
 test('registered request credits are not counted twice and requests from another term do not reserve credits', function () {
     [$student, , , $course] = courseRequestFixture();
@@ -443,7 +545,7 @@ test('HoD approval upgrades an existing pending registration without double coun
     expect($submission->refresh()->status)->toBe('submitted');
 });
 
-test('automatic registration warns about prerequisites but still enforces the credit cap atomically', function (string $condition) {
+test('HoD approval registers courses with prerequisite warnings or approved extra credits', function (string $condition) {
     [$student, , $hod, $course] = courseRequestFixture();
     $record = pendingCourseRequest($student, $course, true);
     if ($condition === 'prerequisite') {
@@ -467,12 +569,13 @@ test('automatic registration warns about prerequisites but still enforces the cr
     }
 
     $this->actingAs($hod)->post(route('advisor.course-requests.hod.review', $record), ['decision' => 'approve'])
-        ->assertSessionHasErrors('course_request');
+        ->assertRedirect()->assertSessionHasNoErrors();
 
-    expect($record->refresh()->status)->toBe('pending_hod');
-    expect($record->hod_reviewed_by)->toBeNull();
-    $this->assertDatabaseMissing('offerings', ['course_id' => $course->id]);
-    $this->assertDatabaseCount('pre_registrations', $condition === 'prerequisite' ? 0 : 1);
+    expect($record->refresh()->status)->toBe('approved')
+        ->and($record->extra_credit_status)->toBe('approved')
+        ->and($record->extra_credits)->toBe(1);
+    $this->assertDatabaseHas('offerings', ['course_id' => $course->id]);
+    $this->assertDatabaseCount('pre_registrations', 2);
 })->with(['prerequisite', 'credit cap']);
 
 test('approval and repeated review do not duplicate an already approved registration', function () {

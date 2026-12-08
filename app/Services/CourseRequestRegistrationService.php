@@ -52,11 +52,12 @@ class CourseRequestRegistrationService
                 return $registration;
             }
 
-            $committed = $this->curriculum->totalCommittedCredits($student, $record->session, $record->semester, $course->id);
+            $committed = $this->curriculum->committedCredits($student, $record->session, $record->semester);
             $alreadyCounted = $registration?->status === 'pending' ? $registration->credits : 0;
-            if ($committed - $alreadyCounted + $course->credits > CurriculumService::MAX_CREDITS_PER_TERM) {
+            $limit = $this->curriculum->creditLimit($student, $record->session, $record->semester, $course->id);
+            if ($committed - $alreadyCounted + $course->credits > $limit) {
                 throw ValidationException::withMessages([
-                    'course_request' => 'Registering this course would exceed the '.CurriculumService::MAX_CREDITS_PER_TERM.'-credit term limit.',
+                    'course_request' => 'Registering this course would exceed the '.$limit.'-credit term limit. Extra credit approval is required.',
                 ]);
             }
 

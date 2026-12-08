@@ -157,7 +157,7 @@
             </div>
 
             <p class="mt-2 text-xs text-slate-400">
-                Maximum load per term: <span class="font-semibold text-slate-500">{{ \App\Services\CurriculumService::MAX_CREDITS_PER_TERM }} credits</span> ·
+                Maximum load per term: <span class="font-semibold text-slate-500">{{ \App\Services\CurriculumService::MAX_CREDITS_PER_TERM }} standard credits (approved extra credit may apply)</span> ·
                 Committed load: <span class="font-semibold text-slate-500">{{ $termCredits }} credits</span>
             </p>
 

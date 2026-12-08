@@ -24,11 +24,13 @@ class CourseOfferingRequest extends Model
         'user_id', 'course_id', 'session', 'semester', 'status', 'reason',
         'advisor_reviewed_by', 'advisor_note', 'advisor_reviewed_at', 'forwarded_at',
         'hod_reviewed_by', 'hod_note', 'hod_reviewed_at',
+        'extra_credit_status', 'extra_credits',
     ];
 
     protected function casts(): array
     {
         return [
+            'extra_credits' => 'integer',
             'advisor_reviewed_at' => 'datetime',
             'forwarded_at' => 'datetime',
             'hod_reviewed_at' => 'datetime',

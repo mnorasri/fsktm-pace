@@ -11,8 +11,32 @@ use Illuminate\Support\Collection;
 
 class CurriculumService
 {
-    /** Hard credit cap per academic term. */
+    /** Standard credit cap before course-specific extra-credit approvals. */
     public const MAX_CREDITS_PER_TERM = 20;
+
+    public function creditLimit(User $student, string $session, string $semester, ?int $candidateCourseId = null): int
+    {
+        $extra = CourseOfferingRequest::where('user_id', $student->id)
+            ->where('session', $session)->where('semester', $semester)
+            ->where('status', CourseOfferingRequest::APPROVED)
+            ->where('extra_credit_status', 'approved')
+            ->where(function ($query) use ($candidateCourseId) {
+                $query->whereExists(function (Builder $registration) {
+                    $registration->selectRaw('1')->from('pre_registrations')
+                        ->join('offerings', 'offerings.id', '=', 'pre_registrations.offering_id')
+                        ->whereColumn('pre_registrations.user_id', 'course_offering_requests.user_id')
+                        ->whereColumn('offerings.course_id', 'course_offering_requests.course_id')
+                        ->whereColumn('pre_registrations.session', 'course_offering_requests.session')
+                        ->whereColumn('pre_registrations.semester', 'course_offering_requests.semester')
+                        ->whereIn('pre_registrations.status', ['pending', 'approved']);
+                });
+                if ($candidateCourseId !== null) {
+                    $query->orWhere('course_id', $candidateCourseId);
+                }
+            })->sum('extra_credits');
+
+        return self::MAX_CREDITS_PER_TERM + (int) $extra;
+    }
 
     /**
      * Every study-plan entry for a student keyed by course code.

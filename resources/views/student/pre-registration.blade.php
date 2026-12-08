@@ -110,7 +110,7 @@
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <x-stat-card label="Committed" :value="$committedCredits" icon="check" tone="brand" hint="Registrations + course requests" />
         <x-stat-card label="Remaining" :value="$remainingCredits" icon="chart" tone="emerald" hint="Before the {{ $cap }}-credit cap" />
-        <x-stat-card label="Credit Cap" :value="$cap" icon="lock" tone="rose" hint="Hard limit per term" />
+        <x-stat-card label="Credit Cap" :value="$cap" icon="lock" tone="rose" :hint="$cap > 20 ? '20 standard + '.($cap - 20).' approved extra credits' : 'Standard limit per term'" />
         <x-stat-card label="Offered Courses" :value="$offeredCount" icon="book" tone="sky" hint="{{ $offeredInPlan }} from your plan" />
     </div>
 

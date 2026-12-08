@@ -72,18 +72,14 @@ class CourseOfferingRequestController extends Controller
                 throw ValidationException::withMessages(['course_id' => 'You have already requested this course for the active term.']);
             }
 
-            $committed = $this->curriculum->totalCommittedCredits($student, $session, $semester);
-            if ($committed + $course->credits > CurriculumService::MAX_CREDITS_PER_TERM) {
-                throw ValidationException::withMessages([
-                    'course_id' => 'Your pre-registered courses and outstanding course requests total '.$committed
-                        .' credits. This request would exceed the '.CurriculumService::MAX_CREDITS_PER_TERM.'-credit term limit.',
-                ]);
-            }
-
+            $projected = $this->curriculum->totalCommittedCredits($student, $session, $semester) + $course->credits;
+            $extra = min($course->credits, max(0, $projected - $this->curriculum->creditLimit($student, $session, $semester)));
             CourseOfferingRequest::create([
                 'user_id' => $student->id, 'course_id' => $course->id,
                 'session' => $session, 'semester' => $semester,
                 'reason' => $data['reason'], 'status' => CourseOfferingRequest::PENDING_ADVISOR,
+                'extra_credit_status' => $extra > 0 ? 'pending' : null,
+                'extra_credits' => $extra,
             ]);
         });
 
@@ -108,6 +104,7 @@ class CourseOfferingRequestController extends Controller
                 'advisor_note' => $data['note'] ?? null,
                 'advisor_reviewed_at' => now(),
                 'forwarded_at' => $forward ? now() : null,
+                'extra_credit_status' => $record->extra_credit_status !== null && ! $forward ? 'rejected' : $record->extra_credit_status,
             ]);
         });
 
@@ -139,11 +136,26 @@ class CourseOfferingRequestController extends Controller
                 }
             }
 
+            $student = User::whereKey($record->user_id)->lockForUpdate()->firstOrFail();
+            $extraStatus = $record->extra_credit_status;
+            $extra = $record->extra_credits;
+            if ($data['decision'] === 'approve') {
+                $alreadyCounted = $student->preRegistrations()->where('session', $record->session)
+                    ->where('semester', $record->semester)->whereIn('status', ['pending', 'approved'])
+                    ->whereHas('offering', fn ($query) => $query->where('course_id', $course->id))->sum('credits');
+                $projected = $this->curriculum->committedCredits($student, $record->session, $record->semester) - $alreadyCounted + $course->credits;
+                $extra = max(0, $projected - $this->curriculum->creditLimit($student, $record->session, $record->semester));
+                $extraStatus = ($extraStatus !== null || $extra > 0) ? 'approved' : null;
+            } elseif ($extraStatus !== null) {
+                $extraStatus = 'rejected';
+            }
             $record->update([
                 'status' => $data['decision'] === 'approve' ? CourseOfferingRequest::APPROVED : CourseOfferingRequest::REJECTED,
                 'hod_reviewed_by' => $request->user()->id,
                 'hod_note' => $data['note'] ?? null,
                 'hod_reviewed_at' => now(),
+                'extra_credit_status' => $extraStatus,
+                'extra_credits' => $extra,
             ]);
 
             if ($data['decision'] === 'approve') {
@@ -204,6 +216,9 @@ class CourseOfferingRequestController extends Controller
             'requestsClosed' => $this->requestsClosed(),
             'committedCredits' => $mode === 'student'
                 ? $this->curriculum->totalCommittedCredits($request->user(), $session, $semester)
+                : null,
+            'creditLimit' => $mode === 'student'
+                ? $this->curriculum->creditLimit($request->user(), $session, $semester)
                 : null,
         ]);
     }

@@ -19,7 +19,9 @@
         Only advisor-forwarded requests reach the Head of Department. Final approval makes the course offered
         and automatically registers the requesting student with approved status for that term.
         The registration appears in Manage Offering, the student's registration list and registration slip.
-        Prerequisites are highlighted for review, but do not block registration. The 20-credit limit still applies.
+        Prerequisites are highlighted for review, but do not block registration.
+        Requests exceeding the standard 20-credit limit are marked Extra Credit.
+        Final HoD approval also approves the additional credits needed for that course.
     </div>
 
     @if ($requestsClosed)
@@ -30,8 +32,10 @@
 
     @if ($mode === 'student')
         <p class="mb-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
-            <span class="font-semibold">Committed: {{ $committedCredits }} / 20 credits</span>
+            <span class="font-semibold">Committed: {{ $committedCredits }} / {{ $creditLimit }} credits</span>
             — pre-registered courses plus outstanding course requests. Rejected requests do not reserve credits.
+            You may submit a course request even if you have already registered 20 credits.
+            Extra credit requires final HoD approval before registration above the standard limit.
         </p>
         <x-card class="mb-6" title="Request an unoffered course" subtitle="One request per course per term. Explain why you need the course.">
             @if (! auth()->user()->advisor_id)
@@ -48,6 +52,7 @@
                             @foreach ($courses as $course)
                                 <option value="{{ $course->id }}" @selected((string) old('course_id', request('course_id')) === (string) $course->id)>
                                     {{ $course->code }} · {{ $course->name }} · {{ $course->credits }} credits
+                                    {{ $committedCredits + $course->credits > $creditLimit ? ' · Extra Credit approval required' : '' }}
                                 </option>
                             @endforeach
                         </select>
@@ -94,7 +99,15 @@
                             </p>
                         @endif
                     </div>
-                    <x-badge :tone="$tone" dot>{{ $record->statusLabel($isRegistered) }}</x-badge>
+                    <div class="flex flex-wrap gap-2">
+                        <x-badge :tone="$tone" dot>{{ $record->statusLabel($isRegistered) }}</x-badge>
+                        @if ($record->extra_credit_status)
+                            <x-badge :tone="match ($record->extra_credit_status) { 'approved' => 'emerald', 'rejected' => 'rose', default => 'amber' }">
+                                Extra Credit — {{ ucfirst($record->extra_credit_status) }}
+                                @if ($record->extra_credits > 0) · +{{ $record->extra_credits }} credit(s) @endif
+                            </x-badge>
+                        @endif
+                    </div>
                 </div>
                 @if ($record->status === 'approved' && ! $isRegistered)
                     <p class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
@@ -154,7 +167,9 @@
                             @if ($advisorAction)
                                 <button name="decision" value="forward" class="btn-primary">Forward to Head of Department</button>
                             @else
-                                <button name="decision" value="approve" class="btn-success" @disabled($requestsClosed)>Approve &amp; register student</button>
+                                <button name="decision" value="approve" class="btn-success" @disabled($requestsClosed)>
+                                    {{ $record->extra_credit_status === 'pending' ? 'Approve Extra Credit & register student' : 'Approve & register student' }}
+                                </button>
                             @endif
                             <button name="decision" value="reject" class="btn-danger" data-confirm="Reject this course request?">Reject request</button>
                         </div>
