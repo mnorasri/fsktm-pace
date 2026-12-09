@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ImportsCsv;
 use App\Http\Controllers\Controller;
 use App\Models\CoursePlan;
 use App\Models\Program;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\DefaultPasswords;
 use Illuminate\Http\RedirectResponse;
@@ -52,6 +53,8 @@ class StudentController extends Controller
         return view('admin.students', [
             'studentRoutePrefix' => $request->routeIs('advisor.students.*') ? 'advisor.students.' : 'admin.students.',
             'students' => $students,
+            'activeSession' => Setting::get('active_session', '2025/2026'),
+            'activeSemester' => Setting::get('active_semester', '1'),
             'programs' => Program::with('plans')->orderBy('code')->get(),
             'plans' => CoursePlan::orderBy('code')->get(),
             'advisors' => User::where('role', User::ROLE_ADVISOR)->whereNotNull('staff_id')->orderBy('name')->get(),

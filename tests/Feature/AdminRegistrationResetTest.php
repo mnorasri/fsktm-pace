@@ -44,6 +44,40 @@ test('an administrator can find a student by matric without changing registratio
         ->assertDontSee('Reset current-term registration');
 });
 
+test('the manage students reset button targets one student and returns to the filtered directory', function () {
+    [$admin, $student, , $offering, $registration, $submission] = registrationResetContext();
+    $other = User::factory()->create(['role' => 'student']);
+    $otherRegistration = PreRegistration::create([
+        'user_id' => $other->id, 'offering_id' => $offering->id,
+        'session' => '20262027', 'semester' => '2', 'status' => 'approved', 'credits' => 3,
+    ]);
+    $filters = ['search' => $student->student_id, 'page' => 1];
+    $this->actingAs($admin)->get(route('admin.students.index', $filters))->assertOk()
+        ->assertSee('data-modal-open="reset-registration-'.$student->id.'"', false)
+        ->assertSee(route('admin.students.reset-registration', $student), false)
+        ->assertSee('name="return_filters[search]" value="'.$student->student_id.'"', false)
+        ->assertSee('name="confirm_reset"', false)
+        ->assertDontSee('data-modal-open="reset-registration-'.$other->id.'"', false);
+    expect($registration->fresh())->not->toBeNull();
+
+    $this->delete(route('admin.students.reset-registration', $student), [
+        'confirm_reset' => '1', 'session' => '20262027', 'semester' => '2',
+        'return_to' => 'students', 'return_filters' => $filters,
+    ])->assertRedirect(route('admin.students.index', $filters))->assertSessionHasNoErrors();
+
+    expect($registration->fresh())->toBeNull();
+    expect($submission->fresh())->toBeNull();
+    expect($otherRegistration->fresh())->not->toBeNull();
+});
+
+test('the shared HoD student directory does not expose admin-only registration reset controls', function () {
+    registrationResetContext();
+    $hod = User::factory()->create(['role' => 'advisor', 'is_hod' => true]);
+    $this->actingAs($hod)->get(route('advisor.students.index'))->assertOk()
+        ->assertDontSee('data-modal-open="reset-registration-', false)
+        ->assertDontSee('name="confirm_reset"', false);
+});
+
 test('reset removes all current-term statuses and the submission but keeps study plans other students and other terms', function () {
     [$admin, $student, $course, $offering] = registrationResetContext();
     $other = User::factory()->create(['role' => 'student']);
@@ -108,6 +142,7 @@ test('reset requires confirmation and cannot use a stale or different term', fun
     'declined' => [['confirm_reset' => '0', 'session' => '20262027', 'semester' => '2'], 'confirm_reset'],
     'different session' => [['confirm_reset' => '1', 'session' => '20252026', 'semester' => '2'], 'session'],
     'different semester' => [['confirm_reset' => '1', 'session' => '20262027', 'semester' => '1'], 'semester'],
+    'invalid return target' => [['confirm_reset' => '1', 'session' => '20262027', 'semester' => '2', 'return_to' => 'https://example.test'], 'return_to'],
 ]);
 
 test('students and advisors cannot reset registrations', function (string $role) {

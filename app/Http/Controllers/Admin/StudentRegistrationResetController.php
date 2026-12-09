@@ -21,10 +21,16 @@ class StudentRegistrationResetController extends Controller
         abort_unless($student->role === User::ROLE_STUDENT, 404);
         $session = Setting::get('active_session', '2025/2026');
         $semester = Setting::get('active_semester', '1');
-        $request->validate([
+        $data = $request->validate([
             'confirm_reset' => ['required', 'accepted'],
             'session' => ['required', 'string', Rule::in([$session])],
             'semester' => ['required', 'string', Rule::in([$semester])],
+            'return_to' => ['nullable', Rule::in(['dashboard', 'students'])],
+            'return_filters' => ['nullable', 'array:search,program_id,advisor_id,page'],
+            'return_filters.search' => ['nullable', 'string', 'max:255'],
+            'return_filters.program_id' => ['nullable', 'integer', 'min:1'],
+            'return_filters.advisor_id' => ['nullable', 'string', 'max:255'],
+            'return_filters.page' => ['nullable', 'integer', 'min:1'],
         ], [
             'confirm_reset.accepted' => 'Please confirm that all current-term registrations, including approved courses, will be removed.',
             'session.in' => 'The active term has changed. Search for the student again before resetting.',
@@ -50,7 +56,12 @@ class StudentRegistrationResetController extends Controller
             'session' => $session, 'semester' => $semester, ...$counts,
         ]);
 
-        return redirect()->route('admin.dashboard', ['reset_matric' => $student->student_id])
+        $returnToStudents = ($data['return_to'] ?? null) === 'students';
+
+        return redirect()->route(
+            $returnToStudents ? 'admin.students.index' : 'admin.dashboard',
+            $returnToStudents ? ($data['return_filters'] ?? []) : ['reset_matric' => $student->student_id],
+        )
             ->with('status', $student->name."'s registration for ".$session.' · Semester '.$semester.' was reset ('.$counts['registrations'].' course registration(s) removed). Study plan and other terms were kept.');
     }
 }

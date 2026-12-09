@@ -98,8 +98,13 @@
                                     </button>
                                     <form method="POST" action="{{ route($studentRoutePrefix.'reset-password', $student) }}" data-confirm="Reset password for {{ $student->name }}?">
                                         @csrf
-                                        <button class="btn-subtle btn-sm"><x-icon name="lock" class="size-3.5" /> Reset</button>
+                                        <button class="btn-subtle btn-sm"><x-icon name="lock" class="size-3.5" /> Reset password</button>
                                     </form>
+                                    @if (auth()->user()->isAdmin())
+                                        <button type="button" data-modal-open="reset-registration-{{ $student->id }}" class="btn-danger btn-sm">
+                                            <x-icon name="arrow-path" class="size-3.5" /> Reset Registration
+                                        </button>
+                                    @endif
                                     <form method="POST" action="{{ route($studentRoutePrefix.'destroy', $student) }}" data-confirm="Remove {{ $student->name }}?">
                                         @csrf
                                         @method('DELETE')
@@ -116,6 +121,39 @@
         </div>
         <div class="mt-4">{{ $students->links() }}</div>
     </x-card>
+
+    @if (auth()->user()->isAdmin())
+        @foreach ($students as $student)
+            <x-modal id="reset-registration-{{ $student->id }}" title="Reset registration"
+                subtitle="{{ $student->student_id }} · {{ $student->name }}">
+                <form method="POST" action="{{ route('admin.students.reset-registration', $student) }}" class="space-y-4"
+                    data-confirm="Reset the current-term registration for {{ $student->student_id }}? Approved courses will also be removed. This cannot be undone.">
+                    @csrf
+                    @method('DELETE')
+                    <input type="hidden" name="session" value="{{ $activeSession }}">
+                    <input type="hidden" name="semester" value="{{ $activeSemester }}">
+                    <input type="hidden" name="return_to" value="students">
+                    @foreach (request()->only(['search', 'program_id', 'advisor_id', 'page']) as $filter => $value)
+                        <input type="hidden" name="return_filters[{{ $filter }}]" value="{{ $value }}">
+                    @endforeach
+                    <x-badge tone="brand">{{ $activeSession }} · Semester {{ $activeSemester }}</x-badge>
+                    <p class="text-sm text-slate-600">Reset registration for <strong>{{ $student->name }} ({{ $student->student_id }})</strong>?</p>
+                    <p class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                        All current-term course registrations, including approved courses, and the submission will be removed.
+                        The study plan, course requests and other terms will not be changed. This cannot be undone.
+                    </p>
+                    <label class="flex items-start gap-2 text-sm text-slate-700">
+                        <input type="checkbox" name="confirm_reset" value="1" required class="checkbox mt-0.5">
+                        I confirm that this student's current-term registration should be cleared.
+                    </label>
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <button type="button" data-modal-close class="btn-ghost">Cancel</button>
+                        <button type="submit" class="btn-danger">Reset Registration</button>
+                    </div>
+                </form>
+            </x-modal>
+        @endforeach
+    @endif
 
     @php
         $studentForm = function (bool $showStatus = false) use ($programs, $plans, $advisors) {
