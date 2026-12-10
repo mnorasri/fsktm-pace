@@ -68,6 +68,57 @@ function offerInActiveTerm(Course $course, bool $offered = true): Offering
     ]);
 }
 
+test('the bottom of My Registration repeats the approval panel and honours submission locks', function (?string $status) {
+    [$student, , $course] = makePreRegStudent();
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    $offering = offerInActiveTerm($course);
+    PreRegistration::create([
+        'user_id' => $student->id, 'offering_id' => $offering->id,
+        'session' => '20262027', 'semester' => '2', 'credits' => 3, 'status' => 'pending',
+    ]);
+    if ($status !== null) {
+        RegistrationSubmission::create([
+            'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => $status,
+            'note' => 'Please review your selection.',
+        ]);
+    }
+
+    $response = $this->actingAs($student)->get(route('student.pre-registration'))->assertOk()
+        ->assertSeeInOrder(['My Registration', 'data-registration-approval-bottom'], false);
+    $html = $response->getContent();
+    $bottom = substr($html, strpos($html, 'data-registration-approval-bottom'));
+    $locked = in_array($status, ['submitted', 'approved'], true);
+    expect(substr_count($html, 'action="'.route('student.pre-registration.submit').'"'))->toBe($locked ? 0 : 2);
+    if (! $locked) {
+        expect($bottom)->toContain('Submit for approval')->not->toContain('disabled');
+    } else {
+        expect($bottom)->toContain($status === 'approved' ? 'Pre-registration approved by' : 'Pre-registration submitted');
+    }
+})->with([null, 'submitted', 'approved', 'rejected', 'returned']);
+
+test('both approval buttons are disabled without courses or outside the registration window', function (bool $closed) {
+    [$student, , $course] = makePreRegStudent();
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    if ($closed) {
+        $this->travelTo(now()->setDate(2026, 12, 7)->startOfDay());
+        Setting::put(RegistrationSchedule::REGISTRATION_CUTOFF_KEY, '2026-12-06');
+        PreRegistration::create([
+            'user_id' => $student->id, 'offering_id' => offerInActiveTerm($course)->id,
+            'session' => '20262027', 'semester' => '2', 'credits' => 3, 'status' => 'pending',
+        ]);
+    }
+
+    $html = $this->actingAs($student)->get(route('student.pre-registration'))->assertOk()->getContent();
+
+    preg_match_all('/<form[^>]+action="'.preg_quote(route('student.pre-registration.submit'), '/').'"[^>]*>(.*?)<\\/form>/s', $html, $forms);
+    expect($forms[1])->toHaveCount(2);
+    foreach ($forms[1] as $form) {
+        expect($form)->toContain('disabled');
+    }
+})->with([false, true]);
+
 test('pre-registration mirrors the study plan and only enables offered courses', function () {
     [$student, $plan, $odd, $even, $locked] = makePreRegStudent();
 

@@ -116,6 +116,8 @@ class StudentController extends Controller
         }
 
         return view('admin.students-by-advisor', [
+            'activeSession' => Setting::get('active_session', '2025/2026'),
+            'activeSemester' => Setting::get('active_semester', '1'),
             'studentRoutePrefix' => $request->routeIs('advisor.students.*') ? 'advisor.students.' : 'admin.students.',
             'advisors' => $advisors,
             'selectedAdvisor' => $selectedAdvisor,

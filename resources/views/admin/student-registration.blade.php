@@ -2,6 +2,7 @@
 @section('title', 'Edit Student Registration')
 @section('content')
     @php($restoreChanges = old('snapshot') === $snapshot)
+    @php($registeredCredits = (int) $registrations->whereIn('status', ['pending', 'approved'])->sum('credits'))
     <x-page-header title="Student Registration"
         subtitle="{{ $student->student_id }} · {{ $student->name }} · {{ $activeSession }} · Semester {{ $activeSemester }}">
         <x-slot:actions>
@@ -12,11 +13,39 @@
     <div class="mb-5 flex flex-wrap gap-2">
         <x-badge tone="brand">{{ $student->plan?->code ?? 'No study plan' }}</x-badge>
         <x-badge tone="slate">PAK: {{ $student->advisor?->name ?? 'Not assigned' }}</x-badge>
-        <x-badge tone="sky">{{ $registrations->whereIn('status', ['pending', 'approved'])->sum('credits') }} registered credits</x-badge>
-        <x-badge tone="emerald">{{ $registrations->where('status', 'approved')->sum('credits') }} approved credits</x-badge>
-        <x-badge tone="slate">{{ $registrations->where('status', 'pending')->sum('credits') }} pending credits</x-badge>
-        <x-badge tone="amber">{{ $committedCredits }} committed credits, including requests · limit {{ $creditLimit }}</x-badge>
     </div>
+
+    <x-card title="Credit summary" class="mb-5">
+        <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Current registration credit summary">
+            <div class="rounded-xl border border-sky-200 bg-sky-50 p-4">
+                <dt class="text-xs font-semibold text-sky-700">Total registered credits</dt>
+                <dd class="mt-2 text-3xl font-bold tabular-nums text-sky-900" data-credit-total="registered">{{ $registeredCredits }}</dd>
+                <p class="mt-1 text-xs text-sky-700">Approved + Pending</p>
+            </div>
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <dt class="text-xs font-semibold text-emerald-700">Approved credits</dt>
+                <dd class="mt-2 text-3xl font-bold tabular-nums text-emerald-900" data-credit-total="approved">{{ $registrations->where('status', 'approved')->sum('credits') }}</dd>
+            </div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <dt class="text-xs font-semibold text-amber-700">Pending credits</dt>
+                <dd class="mt-2 text-3xl font-bold tabular-nums text-amber-900" data-credit-total="pending">{{ $registrations->where('status', 'pending')->sum('credits') }}</dd>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <dt class="text-xs font-semibold text-slate-600">Total committed credits</dt>
+                <dd class="mt-2 text-3xl font-bold tabular-nums text-slate-900" data-credit-total="committed">{{ $committedCredits }}</dd>
+                <p class="mt-1 text-xs text-slate-500">Includes {{ max(0, $committedCredits - $registeredCredits) }} credits from outstanding course requests</p>
+            </div>
+        </dl>
+        <div class="mt-4 flex flex-wrap items-center gap-2 text-sm">
+            <x-badge tone="brand">Credit limit: {{ $creditLimit }}</x-badge>
+            @if ($committedCredits > $creditLimit)
+                <x-badge tone="rose">{{ $committedCredits - $creditLimit }} credits over the limit</x-badge>
+            @else
+                <x-badge tone="slate">{{ $creditLimit - $committedCredits }} credits remaining</x-badge>
+            @endif
+            <span class="text-xs text-slate-500">Saved values for the active term. Totals refresh after saving changes.</span>
+        </div>
+    </x-card>
 
     <form method="POST" action="{{ route('admin.students.registration.update', $student) }}" class="space-y-5"
         data-confirm="Save these administrative registration changes? Course approvals and submission status may change.">
@@ -51,6 +80,13 @@
                             <tr><td colspan="4" class="text-center text-slate-500">No registrations in the active term.</td></tr>
                         @endforelse
                     </tbody>
+                    <tfoot>
+                        <tr class="bg-slate-50 font-semibold">
+                            <td>Total registered credits</td>
+                            <td class="tabular-nums">{{ $registeredCredits }}</td>
+                            <td colspan="2" class="text-xs text-slate-500">Approved + Pending only; rejected courses are excluded.</td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </x-card>

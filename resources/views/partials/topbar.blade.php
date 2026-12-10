@@ -1,10 +1,11 @@
 @php
     $user = auth()->user();
 
-    // The registration schedule is global: every portal shows the same two
+    // The registration schedule is global: every portal shows the same
     // cutoffs, set by an administrator on Manage Configs.
     $offeringCutoff = \App\Support\RegistrationSchedule::offeringCutoff();
     $registrationCutoff = \App\Support\RegistrationSchedule::registrationCutoff();
+    $advisorApprovalCutoff = \App\Support\RegistrationSchedule::advisorApprovalCutoff();
     $today = \Carbon\CarbonImmutable::today();
     $offeringOpen = \App\Support\RegistrationSchedule::offeringWindowOpen();
     $studentOpens = $offeringCutoff?->addDay();
@@ -68,7 +69,7 @@
         </div>
     </div>
 
-    @if ($offeringCutoff || $registrationCutoff)
+    @if ($offeringCutoff || $registrationCutoff || $advisorApprovalCutoff)
         <div class="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-[11px] font-medium text-slate-500 sm:px-6 lg:px-8">
             <span class="inline-flex items-center gap-1.5">
                 <x-icon name="book" class="size-3.5 text-slate-400" />
@@ -97,6 +98,15 @@
                     <span class="font-semibold text-emerald-700">open</span>
                 @endif
             </span>
+            @if ($advisorApprovalCutoff)
+                <span class="inline-flex items-center gap-1.5">
+                    <x-icon name="check" class="size-3.5 text-slate-400" />
+                    Advisors approval:
+                    <span class="font-semibold {{ $today->lte($advisorApprovalCutoff) ? 'text-sky-700' : 'text-slate-600' }}">
+                        {{ $today->lte($advisorApprovalCutoff) ? 'open until' : 'closed' }} {{ $advisorApprovalCutoff->format('d M Y') }}
+                    </span>
+                </span>
+            @endif
         </div>
     @endif
 </header>

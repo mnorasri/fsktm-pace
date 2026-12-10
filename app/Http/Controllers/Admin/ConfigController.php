@@ -11,6 +11,7 @@ use App\Models\Sdg;
 use App\Models\Setting;
 use App\Models\Vbe;
 use App\Support\RegistrationSchedule;
+use DateTimeImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -95,6 +96,7 @@ class ConfigController extends Controller
             'activeSemester' => Setting::get('active_semester', '1'),
             'offeringCutoff' => RegistrationSchedule::offeringCutoff()?->toDateString(),
             'registrationCutoff' => RegistrationSchedule::registrationCutoff()?->toDateString(),
+            'advisorApprovalCutoff' => RegistrationSchedule::advisorApprovalCutoff()?->toDateString(),
             'departments' => Department::orderBy('code')->get(),
             'programs' => Program::with('department')->orderBy('code')->get(),
             'courseTypes' => CourseType::orderBy('code')->get(),
@@ -118,23 +120,41 @@ class ConfigController extends Controller
     }
 
     /**
-     * Save the two dates that open and close course registration.
+     * Save the course-offering, registration and advisor-approval deadlines.
      */
     public function schedule(Request $request): RedirectResponse
     {
         $rules = [
-            'offering_cutoff_date' => ['nullable', 'date'],
-            'registration_cutoff_date' => ['nullable', 'date'],
+            'offering_cutoff_date' => ['nullable', 'date_format:Y-m-d'],
+            'registration_cutoff_date' => ['nullable', 'date_format:Y-m-d'],
+            'advisor_approval_cutoff_date' => ['nullable', 'date_format:Y-m-d'],
         ];
 
         if ($request->filled('offering_cutoff_date')) {
             $rules['registration_cutoff_date'][] = 'after_or_equal:offering_cutoff_date';
         }
+        if ($request->filled('registration_cutoff_date')) {
+            $rules['advisor_approval_cutoff_date'][] = 'after_or_equal:registration_cutoff_date';
+        }
 
-        $data = $request->validate($rules);
+        $input = $request->only(array_keys($rules));
+        foreach ($input as $key => $value) {
+            if (is_string($value) && preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $value)) {
+                $date = DateTimeImmutable::createFromFormat('!d/m/Y', $value);
+                if ($date && $date->format('d/m/Y') === $value) {
+                    $input[$key] = $date->format('Y-m-d');
+                }
+            }
+        }
+        $data = validator($input, $rules, [
+            '*.date_format' => 'Enter a valid date in dd/mm/yyyy format.',
+        ])->validate();
 
-        Setting::put(RegistrationSchedule::OFFERING_CUTOFF_KEY, $data['offering_cutoff_date'] ?: null);
-        Setting::put(RegistrationSchedule::REGISTRATION_CUTOFF_KEY, $data['registration_cutoff_date'] ?: null);
+        Setting::put(RegistrationSchedule::OFFERING_CUTOFF_KEY, ($data['offering_cutoff_date'] ?? null) ?: null);
+        Setting::put(RegistrationSchedule::REGISTRATION_CUTOFF_KEY, ($data['registration_cutoff_date'] ?? null) ?: null);
+        if (array_key_exists('advisor_approval_cutoff_date', $data)) {
+            Setting::put(RegistrationSchedule::ADVISOR_APPROVAL_CUTOFF_KEY, $data['advisor_approval_cutoff_date'] ?: null);
+        }
 
         return back()->with('status', 'Registration schedule updated.');
     }

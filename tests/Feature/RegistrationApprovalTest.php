@@ -9,9 +9,63 @@ use App\Models\Program;
 use App\Models\RegistrationSubmission;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\RegistrationSchedule;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+test('advisor approval uses its own inclusive deadline even after student registration closes', function (string $time, bool $allowed, bool $individual) {
+    [$student, $advisor, $course] = makeBatchStudent();
+    $this->travelTo(CarbonImmutable::parse($time, config('app.timezone')));
+    Setting::put(RegistrationSchedule::REGISTRATION_CUTOFF_KEY, '2026-12-10');
+    Setting::put(RegistrationSchedule::ADVISOR_APPROVAL_CUTOFF_KEY, '2026-12-20');
+    $registration = PreRegistration::create([
+        'user_id' => $student->id, 'offering_id' => offerBatchCourse($course)->id,
+        'session' => '20262027', 'semester' => '2', 'status' => 'pending', 'credits' => 3,
+    ]);
+    $submission = RegistrationSubmission::create([
+        'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'submitted',
+    ]);
+
+    $response = $this->actingAs($advisor)->post($individual
+        ? route('advisor.registrations.approve', $registration)
+        : route('advisor.registrations.batch.approve', $student));
+
+    if ($allowed) {
+        $response->assertSessionHasNoErrors();
+        expect($registration->refresh()->status)->toBe('approved');
+    } else {
+        $response->assertSessionHasErrors('registration');
+        expect($registration->refresh()->status)->toBe('pending');
+        expect($submission->refresh()->status)->toBe('submitted');
+        $this->get(route('advisor.dashboard', ['student' => $student->id]))->assertOk()
+            ->assertSee('Advisor pre-registration approvals closed on 20 Dec 2026.');
+    }
+})->with([
+    'batch before deadline' => ['2026-12-19 12:00:00', true, false],
+    'batch last second' => ['2026-12-20 23:59:59', true, false],
+    'batch after deadline' => ['2026-12-21 00:00:00', false, false],
+    'individual last second' => ['2026-12-20 23:59:59', true, true],
+    'individual after deadline' => ['2026-12-21 00:00:00', false, true],
+]);
+
+test('an unset advisor cutoff keeps approvals open after the student deadline', function () {
+    [$student, $advisor, $course] = makeBatchStudent();
+    $this->travelTo(now()->setDate(2026, 12, 21));
+    Setting::put(RegistrationSchedule::REGISTRATION_CUTOFF_KEY, '2026-12-10');
+    $registration = PreRegistration::create([
+        'user_id' => $student->id, 'offering_id' => offerBatchCourse($course)->id,
+        'session' => '20262027', 'semester' => '2', 'status' => 'pending', 'credits' => 3,
+    ]);
+    RegistrationSubmission::create([
+        'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'submitted',
+    ]);
+
+    $this->actingAs($advisor)->post(route('advisor.registrations.batch.approve', $student))->assertSessionHasNoErrors();
+
+    expect($registration->refresh()->status)->toBe('approved');
+});
 
 /**
  * A student with an approved plan, their advisor, and two offered courses in

@@ -181,6 +181,7 @@
                                     <x-badge :tone="$tone">{{ ucfirst($student->plan_status) }}</x-badge>
                                 </td>
                                 <td class="align-top text-right">
+                                    <div class="flex flex-wrap justify-end gap-1.5">
                                     <button type="button" class="btn-ghost btn-sm"
                                         data-edit="edit-student"
                                         data-action="{{ route($studentRoutePrefix.'update', $student) }}"
@@ -198,6 +199,15 @@
                                     <button form="{{ $formId }}" class="btn-success btn-sm">
                                         <x-icon name="check" class="size-3.5" /> Save
                                     </button>
+                                    @if (auth()->user()->isAdmin())
+                                        <a href="{{ route('admin.students.registration.edit', $student) }}" class="btn-subtle btn-sm">
+                                            <x-icon name="clipboard" class="size-3.5" /> View/Edit Registration
+                                        </a>
+                                        <button type="button" data-modal-open="reset-registration-{{ $student->id }}" class="btn-danger btn-sm">
+                                            <x-icon name="arrow-path" class="size-3.5" /> Reset Registration
+                                        </button>
+                                    @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -211,6 +221,15 @@
                 </table>
             </div>
         </x-card>
+
+        @if (auth()->user()->isAdmin())
+            @foreach ($students as $student)
+                @include('admin.partials.registration-reset-modal', [
+                    'resetReturnTo' => 'by-advisor',
+                    'resetFilters' => request()->only(['advisor', 'search']),
+                ])
+            @endforeach
+        @endif
 
         <x-modal id="edit-student" title="Edit student" size="lg">
             <form method="POST" action="">

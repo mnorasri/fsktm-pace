@@ -7,11 +7,12 @@ use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
- * The two dates that drive the registration cycle:
+ * The dates that drive the registration cycle:
  *
  *  - the HoD may publish offered courses up to the course-offering cutoff;
  *  - students may choose courses from the day after that cutoff until the
  *    student-registration cutoff (inclusive).
+ *  - advisors may approve submitted pre-registrations until their own cutoff.
  *
  * When a date is not configured that side of the window stays open, which
  * keeps the previous behaviour until an administrator sets the schedule.
@@ -21,6 +22,25 @@ class RegistrationSchedule
     public const OFFERING_CUTOFF_KEY = 'offering_cutoff_date';
 
     public const REGISTRATION_CUTOFF_KEY = 'registration_cutoff_date';
+
+    public const ADVISOR_APPROVAL_CUTOFF_KEY = 'advisor_approval_cutoff_date';
+
+    public static function advisorApprovalCutoff(): ?CarbonImmutable
+    {
+        return static::date(self::ADVISOR_APPROVAL_CUTOFF_KEY);
+    }
+
+    public static function advisorApprovalClosedReason(): ?string
+    {
+        $cutoff = static::advisorApprovalCutoff();
+
+        if ($cutoff === null || CarbonImmutable::today()->lte($cutoff)) {
+            return null;
+        }
+
+        return 'Advisor pre-registration approvals closed on '.$cutoff->format('d M Y')
+            .'. Please contact the system administrator.';
+    }
 
     public static function offeringCutoff(): ?CarbonImmutable
     {

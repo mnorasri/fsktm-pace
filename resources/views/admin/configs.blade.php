@@ -84,11 +84,15 @@
             <x-badge tone="brand" dot>{{ $activeSession }} · Semester {{ $activeSemester }}</x-badge>
             <x-badge :tone="$offeringCutoff ? 'amber' : 'slate'" dot>
                 Offering cutoff:
-                {{ $offeringCutoff ? \Illuminate\Support\Carbon::parse($offeringCutoff)->format('d M Y') : 'open' }}
+                {{ $offeringCutoff ? \Illuminate\Support\Carbon::parse($offeringCutoff)->format('d/m/Y') : 'open' }}
             </x-badge>
             <x-badge :tone="$registrationCutoff ? 'emerald' : 'slate'" dot>
                 Registration cutoff:
-                {{ $registrationCutoff ? \Illuminate\Support\Carbon::parse($registrationCutoff)->format('d M Y') : 'open' }}
+                {{ $registrationCutoff ? \Illuminate\Support\Carbon::parse($registrationCutoff)->format('d/m/Y') : 'open' }}
+            </x-badge>
+            <x-badge :tone="$advisorApprovalCutoff ? 'sky' : 'slate'" dot>
+                Advisors approval cutoff:
+                {{ $advisorApprovalCutoff ? \Illuminate\Support\Carbon::parse($advisorApprovalCutoff)->format('d/m/Y') : 'open' }}
             </x-badge>
         </x-slot:actions>
     </x-page-header>
@@ -115,24 +119,26 @@
 
     {{-- Registration schedule --}}
     <x-card class="mt-6" pad title="Registration Schedule"
-        subtitle="Deadlines for publishing offerings and for students choosing their courses"
+        subtitle="Deadlines for publishing offerings, student registration and advisor approvals"
         tone="brand" icon="calendar">
         <form method="POST" action="{{ route('admin.configs.schedule') }}">
             @csrf
             @method('PUT')
 
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <x-field name="offering_cutoff_date" label="HoD course-offering cutoff" type="date"
-                    :value="$offeringCutoff" />
-                <x-field name="registration_cutoff_date" label="Student registration cutoff" type="date"
-                    :value="$registrationCutoff" />
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <x-calendar-date name="offering_cutoff_date" label="HoD course-offering cutoff" :value="$offeringCutoff" />
+                <x-calendar-date name="registration_cutoff_date" label="Student registration cutoff" :value="$registrationCutoff" />
+                <x-calendar-date name="advisor_approval_cutoff_date" label="Advisors approval cutoff date" :value="$advisorApprovalCutoff" />
             </div>
 
             <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                 <p class="max-w-xl text-xs text-slate-400">
                     Heads of Department may change offerings up to the offering cutoff. Students may choose
                     courses from the day after that cutoff until the registration cutoff (inclusive).
+                    Advisors may approve submitted pre-registrations until the advisor approval cutoff (inclusive),
+                    even after student registration closes. Administrators can still correct registrations afterwards.
                     Leave a date empty to keep that side of the window open.
+                    Choose dates from the calendar; dates are displayed as dd/mm/yyyy.
                 </p>
                 <button class="btn-success">
                     <x-icon name="check" class="size-4" /> Save schedule

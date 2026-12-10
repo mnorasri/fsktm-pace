@@ -12,6 +12,40 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
+test('students by PAK advisor has admin registration edit and confirmed reset controls and preserves the selected group', function (bool $unassigned) {
+    [$admin, $student, , , $registration, $submission] = registrationResetContext();
+    $advisor = User::factory()->create(['role' => 'advisor', 'staff_id' => 'PAK-RESET']);
+    if (! $unassigned) {
+        $student->update(['advisor_id' => $advisor->staff_id]);
+    }
+    $filters = ['advisor' => $unassigned ? 'none' : $advisor->id, 'search' => 'PAK'];
+    $this->actingAs($admin)->get(route('admin.students.by-advisor', $filters))->assertOk()
+        ->assertSee(route('admin.students.registration.edit', $student), false)
+        ->assertSee('data-modal-open="reset-registration-'.$student->id.'"', false)
+        ->assertSee('name="confirm_reset"', false)
+        ->assertSee('name="return_to" value="by-advisor"', false);
+    $this->assertModelExists($registration);
+
+    $this->delete(route('admin.students.reset-registration', $student), [
+        'confirm_reset' => '1', 'session' => '20262027', 'semester' => '2',
+        'return_to' => 'by-advisor', 'return_filters' => $filters,
+    ])->assertRedirect(route('admin.students.by-advisor', $filters))->assertSessionHasNoErrors();
+
+    $this->assertModelMissing($registration);
+    $this->assertModelMissing($submission);
+})->with([false, true]);
+
+test('HoD students by PAK advisor does not expose admin-only registration controls', function () {
+    [, $student] = registrationResetContext();
+    $hod = User::factory()->create(['role' => 'advisor', 'is_hod' => true, 'staff_id' => 'HOD-PAK']);
+    $student->update(['advisor_id' => $hod->staff_id]);
+
+    $this->actingAs($hod)->get(route('advisor.students.by-advisor', ['advisor' => $hod->id]))->assertOk()
+        ->assertDontSee(route('admin.students.registration.edit', $student), false)
+        ->assertDontSee('data-modal-open="reset-registration-', false)
+        ->assertDontSee('name="confirm_reset"', false);
+});
+
 function registrationResetContext(): array
 {
     Setting::put('active_session', '20262027');

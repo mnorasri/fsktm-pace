@@ -7,9 +7,11 @@ use App\Models\PreRegistration;
 use App\Models\RegistrationSubmission;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\RegistrationSchedule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ApprovalController extends Controller
 {
@@ -42,6 +44,7 @@ class ApprovalController extends Controller
     public function approveRegistration(PreRegistration $registration): RedirectResponse
     {
         $this->authorizeAdvisee($registration->student);
+        $this->ensureApprovalOpen();
 
         return DB::transaction(function () use ($registration) {
             $submission = RegistrationSubmission::where('user_id', $registration->user_id)
@@ -72,6 +75,7 @@ class ApprovalController extends Controller
     public function approveRegistrationBatch(Request $request, User $student): RedirectResponse
     {
         $this->authorizeAdvisee($student);
+        $this->ensureApprovalOpen();
 
         [$session, $semester] = $this->activeTerm();
         $submission = RegistrationSubmission::forTerm($student, $session, $semester);
@@ -142,6 +146,13 @@ class ApprovalController extends Controller
     public function returnRegistrationBatch(Request $request, User $student): RedirectResponse
     {
         return $this->rejectRegistrationBatch($request, $student);
+    }
+
+    private function ensureApprovalOpen(): void
+    {
+        if (! auth()->user()->isAdmin() && ($reason = RegistrationSchedule::advisorApprovalClosedReason())) {
+            throw ValidationException::withMessages(['registration' => $reason]);
+        }
     }
 
     private function authorizeAdvisee(User $student): void

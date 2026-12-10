@@ -13,6 +13,32 @@ use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
 
+test('admin registration summary separates approved pending and requested credits and excludes rejected courses', function () {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $registration->update(['status' => 'approved']);
+    foreach (['pending' => 2, 'rejected' => 4] as $status => $credits) {
+        $course = Course::create(['code' => 'SUMMARY'.$credits, 'name' => $status.' course', 'credits' => $credits]);
+        $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+        PreRegistration::create([
+            'user_id' => $student->id, 'offering_id' => $offering->id, 'session' => '20262027', 'semester' => '2',
+            'credits' => $credits, 'status' => $status,
+        ]);
+    }
+    $requested = Course::create(['code' => 'SUMMARYREQ', 'name' => 'Requested course', 'credits' => 3]);
+    CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $requested->id, 'session' => '20262027', 'semester' => '2',
+        'status' => 'pending_advisor', 'reason' => 'Course request',
+    ]);
+
+    $this->actingAs($admin)->get(route('admin.students.registration.edit', $student))->assertOk()
+        ->assertSee('data-credit-total="registered">5</dd>', false)
+        ->assertSee('data-credit-total="approved">3</dd>', false)
+        ->assertSee('data-credit-total="pending">2</dd>', false)
+        ->assertSee('data-credit-total="committed">8</dd>', false)
+        ->assertSee('12 credits remaining')
+        ->assertSee('Includes 3 credits from outstanding course requests');
+});
+
 function adminRegistrationFixture(): array
 {
     Setting::put('active_session', '20262027');
