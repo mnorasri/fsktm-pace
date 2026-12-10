@@ -129,9 +129,11 @@ class PreRegistrationController extends Controller
         foreach ($entries as $entry) {
             $rows[$entry->id] = $buildRow($entry->course);
         }
-        $offeredElectives = $this->plans->electiveCoursesFor($student)
-            ->filter(fn (Course $course) => $offerings->has($course->id))
-            ->map(fn (Course $course) => $buildRow($course));
+        $offeredElectives = $this->plans->hasElectiveSlots($student)
+            ? $this->plans->electiveCoursesFor($student)
+                ->filter(fn (Course $course) => $offerings->has($course->id))
+                ->map(fn (Course $course) => $buildRow($course))
+            : collect();
 
         return view('student.pre-registration', [
             'student' => $student,

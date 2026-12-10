@@ -67,6 +67,16 @@ class StudyPlanService
     }
 
     /**
+     * A catalogue alone does not mean the curriculum includes an elective slot.
+     */
+    public function hasElectiveSlots(User $student): bool
+    {
+        return $student->plan !== null
+            && $this->planRows->for($student->plan)->contains(fn (array $row) => $row['course']?->isElectiveOption()
+                || ($row['course'] === null && $row['plan_course']?->isPlaceholder() && $row['category'] === 'elective'));
+    }
+
+    /**
      * The elective catalogue is not taught in a term of its own — it exists to
      * fill the Elective Option slots — so it is never seeded as a plan row.
      */

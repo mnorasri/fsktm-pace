@@ -68,6 +68,18 @@ function offerInActiveTerm(Course $course, bool $offered = true): Offering
     ]);
 }
 
+function addPreRegElectiveSlot(CoursePlan $plan): void
+{
+    CourseType::firstOrCreate(['code' => CourseType::ELECTIVE_OPTION], ['name' => 'Elective Option']);
+    $slot = Course::create([
+        'code' => 'PRE-Elective1', 'name' => 'Elective slot', 'credits' => 3,
+        'course_type_code' => CourseType::ELECTIVE_OPTION,
+    ]);
+    PlanCourse::create([
+        'course_plan_id' => $plan->id, 'course_id' => $slot->id, 'category' => 'elective', 'year' => 3, 'semester' => 1,
+    ]);
+}
+
 test('the bottom of My Registration repeats the approval panel and honours submission locks', function (?string $status) {
     [$student, , $course] = makePreRegStudent();
     Setting::put('active_session', '20262027');
@@ -166,6 +178,7 @@ test('special semester appears in the third column without changing the saved pl
 
 test('offered electives from the student plan appear at the bottom and can be registered', function () {
     [$student, $plan] = makePreRegStudent();
+    addPreRegElectiveSlot($plan);
     Setting::put('active_session', '20262027');
     Setting::put('active_semester', '2');
     CourseType::firstOrCreate(['code' => CourseType::ELECTIVE_COURSE], ['name' => 'Elective Course']);
@@ -222,6 +235,7 @@ test('electives mapped through study plan details are shown even without direct 
 
 test('elective offerings use course type or absence of both year and semester in the students own plan', function (?string $type, ?int $year, ?int $semester, bool $expected) {
     [$student, $plan] = makePreRegStudent();
+    addPreRegElectiveSlot($plan);
     Setting::put('active_session', '20262027');
     Setting::put('active_semester', '2');
     if ($type !== null) {
@@ -252,6 +266,7 @@ test('elective offerings use course type or absence of both year and semester in
 
 test('untyped direct courses without a curriculum term are electives but pinned placement overrides that fallback', function () {
     [$student, $plan] = makePreRegStudent();
+    addPreRegElectiveSlot($plan);
     Setting::put('active_session', '20262027');
     Setting::put('active_semester', '2');
     $courses = collect();
@@ -277,6 +292,7 @@ test('untyped direct courses without a curriculum term are electives but pinned 
 
 test('offered unplaced specialization courses can be registered but unrelated and inactive offerings stay out of the elective panel', function () {
     [$student, $plan] = makePreRegStudent();
+    addPreRegElectiveSlot($plan);
     Setting::put('active_session', '20262027');
     Setting::put('active_semester', '2');
     CourseType::firstOrCreate(['code' => 'CT04'], ['name' => 'Specialization Courses']);
@@ -305,6 +321,7 @@ test('offered unplaced specialization courses can be registered but unrelated an
 
 test('offered elective controls respect submission locks and the credit cap', function (string $restriction) {
     [$student, $plan] = makePreRegStudent();
+    addPreRegElectiveSlot($plan);
     Setting::put('active_session', '20262027');
     Setting::put('active_semester', '2');
     CourseType::firstOrCreate(['code' => CourseType::ELECTIVE_COURSE], ['name' => 'Elective Course']);
@@ -338,6 +355,58 @@ test('the offered elective panel is hidden when there are no offered electives',
         ->assertDontSee('aria-label="Offered elective courses"', false)
         ->assertViewHas('offeredElectives', fn ($rows) => $rows->isEmpty());
 });
+
+test('plans without elective slots hide offered catalogue electives even when another plan has slots', function () {
+    [$student, $plan, $required] = makePreRegStudent();
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    CourseType::firstOrCreate(['code' => 'CT07'], ['name' => 'Elective Courses']);
+    $elective = Course::create([
+        'code' => 'HIDDENCT07', 'name' => 'Catalogue elective without slots', 'credits' => 3,
+        'course_plan_id' => $plan->id, 'course_type_code' => 'CT07', 'semester' => 99,
+    ]);
+    $unplaced = Course::create(['code' => 'HIDDENPOOL', 'name' => 'Unplaced course without slots', 'credits' => 3]);
+    PlanCourse::create(['course_plan_id' => $plan->id, 'course_id' => $unplaced->id, 'category' => 'elective']);
+    $otherPlan = CoursePlan::create(['program_id' => $plan->program_id, 'code' => 'OTHER-SLOTS', 'name' => 'Other plan']);
+    addPreRegElectiveSlot($otherPlan);
+    foreach ([$elective, $unplaced, $required] as $course) {
+        offerInActiveTerm($course);
+    }
+
+    $this->actingAs($student)->get(route('student.pre-registration'))->assertOk()
+        ->assertViewHas('offeredElectives', fn ($rows) => $rows->isEmpty())
+        ->assertDontSee('aria-label="Offered elective courses"', false)
+        ->assertDontSee($elective->name)->assertDontSee($unplaced->name)
+        ->assertSee($required->name);
+});
+
+test('direct curriculum elective slots and legacy elective placeholders enable the elective offering panel', function (bool $legacy) {
+    [$student, $plan] = makePreRegStudent();
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    if ($legacy) {
+        PlanCourse::create([
+            'course_plan_id' => $plan->id, 'placeholder_key' => 'elective_1',
+            'category' => 'elective', 'year' => 3, 'semester' => 1, 'credits' => 3,
+        ]);
+    } else {
+        CourseType::firstOrCreate(['code' => 'CT07A'], ['name' => 'Elective Option']);
+        Course::create([
+            'code' => 'DIRECT-SLOT', 'name' => 'Direct elective slot', 'credits' => 3,
+            'course_plan_id' => $plan->id, 'course_type_code' => 'CT07A', 'semester' => 5,
+        ]);
+    }
+    CourseType::firstOrCreate(['code' => 'CT07'], ['name' => 'Elective Courses']);
+    $elective = Course::create([
+        'code' => 'VISIBLEPOOL', 'name' => 'Eligible catalogue elective', 'credits' => 3,
+        'course_plan_id' => $plan->id, 'course_type_code' => 'CT07', 'semester' => 99,
+    ]);
+    offerInActiveTerm($elective);
+
+    $this->actingAs($student)->get(route('student.pre-registration'))->assertOk()
+        ->assertViewHas('offeredElectives', fn ($rows) => $rows->pluck('course.code')->all() === ['VISIBLEPOOL'])
+        ->assertSee($elective->name);
+})->with([false, true]);
 
 test('students can register despite unmet prerequisites and both student and advisor see the warning', function () {
     [$student, , $prerequisite, , $course] = makePreRegStudent();
