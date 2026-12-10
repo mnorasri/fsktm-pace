@@ -101,6 +101,9 @@
                                         <button class="btn-subtle btn-sm"><x-icon name="lock" class="size-3.5" /> Reset password</button>
                                     </form>
                                     @if (auth()->user()->isAdmin())
+                                        <a href="{{ route('admin.students.registration.edit', $student) }}" class="btn-subtle btn-sm">
+                                            <x-icon name="clipboard" class="size-3.5" /> View / Edit Registration
+                                        </a>
                                         <button type="button" data-modal-open="reset-registration-{{ $student->id }}" class="btn-danger btn-sm">
                                             <x-icon name="arrow-path" class="size-3.5" /> Reset Registration
                                         </button>

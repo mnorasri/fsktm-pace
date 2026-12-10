@@ -1,0 +1,186 @@
+<?php
+
+use App\Models\Course;
+use App\Models\CourseOfferingRequest;
+use App\Models\CourseType;
+use App\Models\Offering;
+use App\Models\PreRegistration;
+use App\Models\RegistrationSubmission;
+use App\Models\Setting;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
+
+uses(RefreshDatabase::class);
+
+function adminRegistrationFixture(): array
+{
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    $admin = User::factory()->create(['role' => 'admin']);
+    $student = User::factory()->create(['role' => 'student']);
+    $course = Course::create(['code' => 'EDIT10103', 'name' => 'Registration Course', 'credits' => 3]);
+    $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+    $registration = PreRegistration::create([
+        'user_id' => $student->id, 'offering_id' => $offering->id, 'session' => '20262027',
+        'semester' => '2', 'credits' => 3, 'status' => 'pending',
+    ]);
+
+    return [$admin, $student, $registration, $course];
+}
+
+function adminRegistrationPayload(User $admin, User $student, PreRegistration $registration): array
+{
+    $response = test()->actingAs($admin)->get(route('admin.students.registration.edit', $student))->assertOk();
+
+    return [
+        'session' => '20262027', 'semester' => '2', 'snapshot' => $response->viewData('snapshot'),
+        'reason' => 'Correct registration after review.', 'submission_status' => 'submitted',
+        'registrations' => [['id' => $registration->id, 'status' => $registration->status]],
+    ];
+}
+
+test('admins can view student registrations through the directory and approve selected courses with an audit trail', function () {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['registrations'][0]['status'] = 'approved';
+    $payload['submission_status'] = 'approved';
+    Log::spy();
+
+    $this->put(route('admin.students.registration.update', $student), $payload)
+        ->assertRedirect(route('admin.students.registration.edit', $student))->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('pre_registrations', ['id' => $registration->id, 'status' => 'approved', 'reviewed_by' => $admin->id]);
+    $this->assertDatabaseHas('registration_submissions', ['user_id' => $student->id, 'status' => 'approved', 'reviewed_by' => $admin->id]);
+    Log::shouldHaveReceived('notice')->once()->with('Student registration edited by administrator.', Mockery::on(fn ($data) => $data['before']['registrations'][0]['status'] === 'pending' && $data['reason'] === $payload['reason']));
+    $this->get(route('admin.students.index'))->assertOk()->assertSee(route('admin.students.registration.edit', $student), false);
+});
+
+test('admins can replace a course in a locked submission while preserving requests other students and other terms', function () {
+    [$admin, $student, $registration, $course] = adminRegistrationFixture();
+    RegistrationSubmission::create(['user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'approved']);
+    $otherStudent = User::factory()->create(['role' => 'student']);
+    $other = PreRegistration::create([
+        'user_id' => $otherStudent->id, 'offering_id' => $registration->offering_id, 'session' => '20262027',
+        'semester' => '2', 'credits' => 3, 'status' => 'pending',
+    ]);
+    $oldOffering = Offering::create(['course_id' => $course->id, 'session' => '20252026', 'semester' => '2']);
+    $old = PreRegistration::create([
+        'user_id' => $student->id, 'offering_id' => $oldOffering->id, 'session' => '20252026',
+        'semester' => '2', 'credits' => 3, 'status' => 'approved',
+    ]);
+    $newCourse = Course::create(['code' => 'EDIT10203', 'name' => 'Replacement', 'credits' => 3]);
+    $offering = Offering::create(['course_id' => $newCourse->id, 'session' => '20262027', 'semester' => '2']);
+    $request = CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $newCourse->id, 'session' => '20262027', 'semester' => '2',
+        'status' => 'pending_advisor', 'reason' => 'Outstanding request',
+    ]);
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['registrations'][0]['status'] = 'remove';
+    $payload['offering_id'] = $offering->id;
+
+    $this->put(route('admin.students.registration.update', $student), $payload)->assertSessionHasNoErrors();
+
+    $this->assertModelMissing($registration);
+    $this->assertDatabaseHas('pre_registrations', ['user_id' => $student->id, 'offering_id' => $offering->id, 'status' => 'pending']);
+    $this->assertDatabaseHas('registration_submissions', ['user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'submitted']);
+    $this->assertModelExists($other);
+    $this->assertModelExists($old);
+    expect($request->refresh()->status)->toBe('pending_advisor');
+});
+
+test('admin registration edits reject stale pages wrong students changed terms and missing reasons', function (string $invalid) {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['registrations'][0]['status'] = 'approved';
+    $error = match ($invalid) {
+        'stale' => 'snapshot',
+        'other student' => 'registrations',
+        'old term' => 'semester',
+        default => 'reason',
+    };
+    if ($invalid === 'stale') {
+        $registration->update(['note' => 'Changed concurrently']);
+    } elseif ($invalid === 'other student') {
+        $payload['registrations'][0]['id'] = $registration->id + 999;
+    } elseif ($invalid === 'old term') {
+        $payload['semester'] = '1';
+    } else {
+        unset($payload['reason']);
+    }
+
+    $this->put(route('admin.students.registration.update', $student), $payload)->assertSessionHasErrors($error);
+
+    expect($registration->refresh()->status)->toBe('pending');
+})->with(['stale', 'other student', 'old term', 'missing reason']);
+
+test('new pending courses cannot be silently included in an approved submission', function () {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['submission_status'] = 'approved';
+
+    $this->put(route('admin.students.registration.update', $student), $payload)->assertSessionHasErrors('submission_status');
+
+    expect($registration->refresh()->status)->toBe('pending');
+    $this->assertDatabaseMissing('registration_submissions', ['user_id' => $student->id]);
+});
+
+test('admin additions refuse unpublished wrong-term CT07A and over-limit courses', function (string $invalid) {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $type = CourseType::firstOrCreate(['code' => 'CT07A'], ['name' => 'Elective Option']);
+    $course = Course::create([
+        'code' => 'EDIT10303', 'name' => 'Invalid addition', 'credits' => $invalid === 'over limit' ? 20 : 3,
+        'course_type_code' => $invalid === 'CT07A' ? $type->code : null,
+    ]);
+    $offering = Offering::create([
+        'course_id' => $course->id, 'session' => '20262027', 'semester' => $invalid === 'wrong term' ? '1' : '2',
+        'is_offered' => $invalid !== 'unpublished',
+    ]);
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['offering_id'] = $offering->id;
+    $payload['registrations'][0]['status'] = 'approved';
+
+    $this->put(route('admin.students.registration.update', $student), $payload)->assertSessionHasErrors('offering_id');
+
+    expect($registration->refresh()->status)->toBe('pending');
+    $this->assertDatabaseMissing('pre_registrations', ['user_id' => $student->id, 'offering_id' => $offering->id]);
+})->with(['unpublished', 'wrong term', 'CT07A', 'over limit']);
+
+test('registration editor is unavailable to students advisors and HoDs', function (string $role, bool $hod) {
+    [, $student, $registration] = adminRegistrationFixture();
+    $user = User::factory()->create(['role' => $role, 'is_hod' => $hod]);
+
+    $this->actingAs($user)->get(route('admin.students.registration.edit', $student))->assertForbidden();
+    $this->put(route('admin.students.registration.update', $student), [])->assertForbidden();
+
+    expect($registration->refresh()->status)->toBe('pending');
+})->with([['student', false], ['advisor', false], ['advisor', true]]);
+
+test('registration editor redirects guests to login and does not accept nonstudent targets', function () {
+    [$admin, $student] = adminRegistrationFixture();
+    $this->get(route('admin.students.registration.edit', $student))->assertRedirect(route('login'));
+    $this->put(route('admin.students.registration.update', $student), [])->assertRedirect(route('login'));
+    $this->actingAs($admin)->get(route('admin.students.registration.edit', $admin))->assertNotFound();
+});
+
+test('admins can reduce an existing overloaded registration without granting extra credits', function () {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $course = Course::create(['code' => 'LOAD1800', 'name' => 'Existing load', 'credits' => 18]);
+    $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+    $load = PreRegistration::create([
+        'user_id' => $student->id, 'offering_id' => $offering->id, 'session' => '20262027',
+        'semester' => '2', 'credits' => 18, 'status' => 'pending',
+    ]);
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['registrations'] = [
+        ['id' => $registration->id, 'status' => 'remove'],
+        ['id' => $load->id, 'status' => 'pending'],
+    ];
+
+    $this->put(route('admin.students.registration.update', $student), $payload)->assertSessionHasNoErrors();
+
+    $this->assertModelMissing($registration);
+    $this->assertModelExists($load);
+    expect($student->preRegistrations()->sum('credits'))->toBe(18);
+    $this->assertDatabaseCount('course_offering_requests', 0);
+});

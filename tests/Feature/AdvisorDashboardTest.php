@@ -3,12 +3,54 @@
 use App\Models\Course;
 use App\Models\CoursePlan;
 use App\Models\Department;
+use App\Models\Offering;
+use App\Models\PreRegistration;
 use App\Models\Program;
+use App\Models\RegistrationSubmission;
+use App\Models\Setting;
 use App\Models\StudyPlanEntry;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+test('supervisee list shows active-term registration colour and text independently of study plan status', function (?string $status, bool $hasCourses, string $tone, string $label) {
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    $advisor = User::factory()->create(['role' => 'advisor', 'staff_id' => 'status-advisor']);
+    $student = User::factory()->create([
+        'role' => 'student', 'advisor_id' => $advisor->staff_id, 'plan_status' => 'approved',
+    ]);
+    if ($status !== null) {
+        RegistrationSubmission::create([
+            'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => $status,
+        ]);
+    }
+    // An approval in another term must not colour this term's row green.
+    RegistrationSubmission::create([
+        'user_id' => $student->id, 'session' => '20262027', 'semester' => '1', 'status' => 'approved',
+    ]);
+    if ($hasCourses) {
+        $course = Course::create(['code' => 'STATUS10103', 'name' => 'Status course', 'credits' => 3]);
+        $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+        PreRegistration::create([
+            'user_id' => $student->id, 'offering_id' => $offering->id,
+            'session' => '20262027', 'semester' => '2', 'status' => 'pending', 'credits' => 3,
+        ]);
+    }
+
+    $this->actingAs($advisor)->get(route('advisor.dashboard'))->assertOk()
+        ->assertSee('data-registration-status="'.$tone.'"', false)
+        ->assertSee('title="Pre-registration: '.$label.'"', false)
+        ->assertSee('badge-'.$tone, false);
+})->with([
+    'not submitted' => [null, false, 'slate', 'Not submitted yet'],
+    'selected but not submitted' => [null, true, 'amber', 'Pending'],
+    'submitted' => ['submitted', false, 'sky', 'Submitted'],
+    'approved' => ['approved', false, 'emerald', 'Registered'],
+    'rejected' => ['rejected', false, 'rose', 'Revision'],
+    'legacy returned' => ['returned', false, 'rose', 'Revision'],
+]);
 
 /**
  * An advisor with one advisee whose plan holds four courses: an odd and an

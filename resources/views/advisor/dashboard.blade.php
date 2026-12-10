@@ -66,11 +66,21 @@
                             @foreach ($group['students'] as $row)
                                 @php($item = $row['student'])
                                 @php($isActive = $selected && $selected['student']->id === $item->id)
+                                @php($registrationStatus = $row['registration_status'])
                                 <li data-supervisee-item data-search="{{ strtolower($item->name.' '.$item->student_id) }}">
                                     <a href="{{ route('advisor.dashboard', ['student' => $item->id]) }}#detail"
                                         data-student-id="{{ $item->id }}"
                                         data-swap-detail="{{ route('advisor.dashboard.detail', ['student' => $item->id, 'tab' => $tab]) }}"
-                                        class="flex items-center gap-3 px-4 py-2.5 transition {{ $isActive ? 'bg-brand-50' : 'hover:bg-slate-50' }}">
+                                        @class([
+                                            'flex items-center gap-3 border-l-4 px-3 py-2.5 transition',
+                                            'bg-brand-50' => $isActive,
+                                            'hover:bg-slate-50' => ! $isActive,
+                                            'border-l-slate-300' => $registrationStatus['tone'] === 'slate',
+                                            'border-l-amber-400' => $registrationStatus['tone'] === 'amber',
+                                            'border-l-sky-400' => $registrationStatus['tone'] === 'sky',
+                                            'border-l-emerald-500' => $registrationStatus['tone'] === 'emerald',
+                                            'border-l-rose-500' => $registrationStatus['tone'] === 'rose',
+                                        ])>
                                         <span class="grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold text-white
                                                 {{ $isActive ? 'bg-gradient-to-br from-brand-500 to-brand-700' : 'bg-gradient-to-br from-slate-600 to-slate-800' }}">
                                             {{ strtoupper(substr($item->name, 0, 1)) }}
@@ -81,12 +91,16 @@
                                                 {{ $item->name }}
                                             </span>
                                             <span class="block truncate text-[11px] text-slate-400">{{ $item->student_id }}</span>
+                                            <span class="mt-1 block" data-registration-status="{{ $registrationStatus['tone'] }}">
+                                                <x-badge :tone="$registrationStatus['tone']" dot
+                                                    title="Pre-registration: {{ $registrationStatus['label'] }}">
+                                                    {{ $registrationStatus['label'] }}
+                                                </x-badge>
+                                            </span>
                                         </span>
 
                                         <span class="flex shrink-0 items-center gap-1.5">
-                                            @if ($row['submission']?->status === 'submitted')
-                                                <span class="size-2 rounded-full bg-amber-500" title="Registration awaiting approval"></span>
-                                            @elseif ($item->plan_status === 'submitted')
+                                            @if ($item->plan_status === 'submitted')
                                                 <span class="size-2 rounded-full bg-sky-500" title="Study plan awaiting approval"></span>
                                             @endif
                                             <x-icon name="chevron-right"

@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\HeadOfProgramController;
 use App\Http\Controllers\Admin\HodController;
 use App\Http\Controllers\Admin\LecturerController;
 use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\Admin\StudentRegistrationController;
 use App\Http\Controllers\Admin\StudentRegistrationResetController;
 use App\Http\Controllers\Advisor\ApprovalController;
 use App\Http\Controllers\Advisor\DashboardController as AdvisorDashboardController;
@@ -92,6 +93,8 @@ Route::middleware(['auth', 'password.changed', 'role:admin'])->prefix('admin')->
     Route::delete('/students/{student}', [StudentController::class, 'destroy'])->name('students.destroy');
     Route::post('/students/{student}/reset-password', [StudentController::class, 'resetPassword'])->name('students.reset-password');
     Route::delete('/students/{student}/registration', StudentRegistrationResetController::class)->name('students.reset-registration');
+    Route::get('/students/{student}/registration', [StudentRegistrationController::class, 'edit'])->name('students.registration.edit');
+    Route::put('/students/{student}/registration', [StudentRegistrationController::class, 'update'])->name('students.registration.update');
 
     Route::get('/hod', [HodController::class, 'index'])->name('hod.index');
     Route::post('/hod/{lecturer}/toggle', [HodController::class, 'toggle'])->name('hod.toggle');
