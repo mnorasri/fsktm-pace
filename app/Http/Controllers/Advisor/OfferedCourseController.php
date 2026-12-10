@@ -57,8 +57,8 @@ class OfferedCourseController extends Controller
                     $term = mb_strtolower($request->input('search'));
                     $rows = $rows->filter(fn ($row) => str_contains(mb_strtolower($row['code'].' '.$row['name']), $term));
                 }
-                $electives = $rows->filter(fn ($row) => $row['course']?->course_type_code === CourseType::ELECTIVE_COURSE);
-                $curriculumRows = $rows->reject(fn ($row) => $row['course']?->course_type_code === CourseType::ELECTIVE_COURSE);
+                $electives = $rows->filter(fn ($row) => $planRows->isElective($row));
+                $curriculumRows = $rows->reject(fn ($row) => $planRows->isElective($row));
                 $planOfferings = $offerings->whereIn('course_id', $courseIdsByPlan[$plan->id])->values();
                 $grid = $planRows->grid($curriculumRows, $plan->program?->duration_years);
                 sort($grid['semesters']);

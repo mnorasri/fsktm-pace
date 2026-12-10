@@ -48,8 +48,8 @@ test('advisors see current offered courses from both course and study plan detai
     $hidden = [
         Course::create(['code' => 'OTHER10103', 'name' => 'Other Advisor Only', 'credits' => 3, 'course_plan_id' => $other->id]),
         Course::create(['code' => 'AO-Elective1', 'name' => 'Placeholder Slot', 'credits' => 3, 'course_plan_id' => $first->id, 'course_type_code' => CourseType::ELECTIVE_OPTION]),
-        Course::create(['code' => 'AO20203', 'name' => 'Unpublished Course', 'credits' => 3, 'course_plan_id' => $first->id]),
-        Course::create(['code' => 'AO20303', 'name' => 'Past Term Course', 'credits' => 3, 'course_plan_id' => $first->id]),
+        Course::create(['code' => 'AO20203', 'name' => 'Unpublished Course', 'credits' => 3, 'semester' => 1, 'course_plan_id' => $first->id]),
+        Course::create(['code' => 'AO20303', 'name' => 'Past Term Course', 'credits' => 3, 'semester' => 1, 'course_plan_id' => $first->id]),
     ];
     foreach ([$direct, $mapped, ...$hidden] as $course) {
         Offering::create([
@@ -108,6 +108,23 @@ test('an advisor cannot browse plans belonging only to another advisor even when
     $advisor->update(['is_hod' => $isHod]);
     $this->actingAs($advisor)->get(route('advisor.offered-courses.index', ['plan_id' => $other->id]))->assertNotFound();
 })->with([false, true]);
+
+test('advisor offered electives follow placement in each plan rather than specialization type or category', function () {
+    [$advisor, $first, $second] = advisorOfferingContext();
+    CourseType::firstOrCreate(['code' => 'CT04'], ['name' => 'Specialization Courses']);
+    $course = Course::create([
+        'code' => 'BIS33203', 'name' => 'Information Security Standard', 'credits' => 3,
+        'course_type_code' => 'CT04',
+    ]);
+    PlanCourse::create(['course_plan_id' => $first->id, 'course_id' => $course->id, 'category' => 'required']);
+    PlanCourse::create(['course_plan_id' => $second->id, 'course_id' => $course->id, 'year' => 2, 'semester' => 1, 'category' => 'elective']);
+    Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+
+    $this->actingAs($advisor)->get(route('advisor.offered-courses.index'))->assertOk()
+        ->assertViewHas('planOfferings', fn ($groups) => $groups[0]['electives']->pluck('code')->all() === ['BIS33203']
+            && $groups[1]['electives']->isEmpty()
+            && $groups[1]['grid']['years'][2][1]['rows']->pluck('code')->all() === ['BIS33203']);
+});
 
 test('offered courses handles an advisor without supervisee plans and plans without offerings', function () {
     [$advisor, $plan] = advisorOfferingContext();

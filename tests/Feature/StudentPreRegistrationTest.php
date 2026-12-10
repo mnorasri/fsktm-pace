@@ -169,6 +169,89 @@ test('electives mapped through study plan details are shown even without direct 
         ->assertSeeInOrder(['Offered elective courses', 'BIT30603', 'BIT34303']);
 });
 
+test('elective offerings use course type or absence of both year and semester in the students own plan', function (?string $type, ?int $year, ?int $semester, bool $expected) {
+    [$student, $plan] = makePreRegStudent();
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    if ($type !== null) {
+        CourseType::firstOrCreate(['code' => $type], ['name' => $type.' courses']);
+    }
+    $course = Course::create([
+        'code' => 'POOL30103', 'name' => 'Plan-specific elective', 'credits' => 3,
+        'semester' => 4, 'course_type_code' => $type,
+    ]);
+    PlanCourse::create([
+        'course_plan_id' => $plan->id, 'course_id' => $course->id,
+        'year' => $year, 'semester' => $semester, 'category' => 'elective',
+    ]);
+    offerInActiveTerm($course);
+
+    $this->actingAs($student)->get(route('student.pre-registration'))->assertOk()
+        ->assertViewHas('offeredElectives', fn ($rows) => $rows->contains('course.id', $course->id) === $expected);
+})->with([
+    'CT07 with a term' => ['CT07', 2, 2, true],
+    'specialization without a term' => ['CT04', null, null, true],
+    'untyped without a term' => [null, null, null, true],
+    'specialization with a term' => ['CT04', 2, 2, false],
+    'missing year only' => ['CT04', null, 2, false],
+    'missing semester only' => ['CT04', 2, null, false],
+    'CT07A without a term' => ['CT07A', null, null, false],
+    'CT07A with a term' => ['CT07A', 2, 2, false],
+]);
+
+test('untyped direct courses without a curriculum term are electives but pinned placement overrides that fallback', function () {
+    [$student, $plan] = makePreRegStudent();
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    $courses = collect();
+    foreach (['DIRECT0' => 0, 'DIRECT99' => 99, 'PINNED99' => 99] as $code => $semester) {
+        $course = Course::create([
+            'code' => $code, 'name' => $code.' course', 'credits' => 3,
+            'semester' => $semester, 'course_plan_id' => $plan->id,
+        ]);
+        offerInActiveTerm($course);
+        $courses->put($code, $course);
+    }
+    PlanCourse::create([
+        'course_plan_id' => $plan->id, 'course_id' => $courses['PINNED99']->id,
+        'year' => 2, 'semester' => 1,
+    ]);
+
+    $this->actingAs($student)->get(route('student.pre-registration'))->assertOk()
+        ->assertViewHas('offeredElectives', fn ($rows) => $rows->pluck('course.code')->all() === ['DIRECT0', 'DIRECT99']);
+    foreach (['DIRECT0', 'DIRECT99'] as $code) {
+        $this->assertDatabaseMissing('study_plan_entries', ['user_id' => $student->id, 'course_id' => $courses[$code]->id]);
+    }
+});
+
+test('offered unplaced specialization courses can be registered but unrelated and inactive offerings stay out of the elective panel', function () {
+    [$student, $plan] = makePreRegStudent();
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    CourseType::firstOrCreate(['code' => 'CT04'], ['name' => 'Specialization Courses']);
+    $courses = collect();
+    foreach (['ELIGIBLE', 'UNPUBLISHED', 'OTHERTERM', 'UNRELATED'] as $code) {
+        $course = Course::create([
+            'code' => $code, 'name' => $code.' specialization', 'credits' => 3, 'course_type_code' => 'CT04',
+        ]);
+        if ($code !== 'UNRELATED') {
+            PlanCourse::create(['course_plan_id' => $plan->id, 'course_id' => $course->id, 'category' => 'required']);
+        }
+        $offering = Offering::create([
+            'course_id' => $course->id, 'session' => '20262027',
+            'semester' => $code === 'OTHERTERM' ? '1' : '2', 'is_offered' => $code !== 'UNPUBLISHED',
+        ]);
+        $courses->put($code, $offering);
+    }
+
+    $this->actingAs($student)->get(route('student.pre-registration'))->assertOk()
+        ->assertViewHas('offeredElectives', fn ($rows) => $rows->pluck('course.code')->all() === ['ELIGIBLE']);
+    $this->post(route('student.pre-registration.store', $courses['ELIGIBLE']))->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('pre_registrations', [
+        'user_id' => $student->id, 'offering_id' => $courses['ELIGIBLE']->id, 'status' => 'pending',
+    ]);
+});
+
 test('offered elective controls respect submission locks and the credit cap', function (string $restriction) {
     [$student, $plan] = makePreRegStudent();
     Setting::put('active_session', '20262027');

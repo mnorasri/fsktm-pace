@@ -4,9 +4,9 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseType;
-use App\Models\PlanCourse;
 use App\Models\StudyPlanEntry;
 use App\Models\User;
+use App\Support\StudyPlanRows;
 use Illuminate\Support\Collection;
 
 /**
@@ -16,6 +16,8 @@ use Illuminate\Support\Collection;
  */
 class StudyPlanService
 {
+    public function __construct(private readonly StudyPlanRows $planRows) {}
+
     /** Term labels used by the study grid and the move control. */
     public const SEMESTER_LABELS = [
         1 => 'Semester 1',
@@ -46,24 +48,22 @@ class StudyPlanService
 
     /**
      * The courses a student may pick for their "Elective Course" slots: the
-     * elective catalogue of their own study plan (course type CT07).
+     * catalogue of their own study plan: CT07 or courses without a year/semester.
      *
      * @return Collection<int, Course>
      */
     public function electiveCoursesFor(User $student): Collection
     {
-        if (! $student->plan_id) {
+        if (! $student->plan) {
             return collect();
         }
 
-        return Course::with('courseType')
-            ->where(fn ($query) => $query
-                ->where('course_plan_id', $student->plan_id)
-                ->orWhereIn('id', PlanCourse::select('course_id')
-                    ->where('course_plan_id', $student->plan_id)->whereNotNull('course_id')))
-            ->whereHas('courseType', fn ($query) => $query->where('code', CourseType::ELECTIVE_COURSE))
-            ->orderBy('course_code')
-            ->get();
+        return $this->planRows->for($student->plan)
+            ->filter(fn (array $row) => $this->planRows->isElective($row))
+            ->pluck('course')
+            ->unique('id')
+            ->sortBy('course_code')
+            ->values();
     }
 
     /**
@@ -73,7 +73,9 @@ class StudyPlanService
     public function isElectivePool(?Course $course): bool
     {
         return $course !== null
-            && mb_strtoupper((string) $course->courseType?->code) === CourseType::ELECTIVE_COURSE;
+            && ! $course->isElectiveOption()
+            && ($course->course_type_code === CourseType::ELECTIVE_COURSE
+                || (int) $course->semester < 1 || (int) $course->semester > 10);
     }
 
     /**

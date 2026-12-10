@@ -121,6 +121,24 @@ class StudyPlanRows
     }
 
     /**
+     * Elective eligibility follows placement in this plan, not a legacy category.
+     * CT07A rows remain placeholders even when they have no year or semester.
+     */
+    public function isElective(array $row): bool
+    {
+        $course = $row['course'];
+        $slot = $row['plan_course'];
+        $withoutTerm = $slot
+            ? $slot->year === null && $slot->semester === null
+            : $row['year'] === null && $row['semester'] === null;
+
+        return $course !== null
+            && ! $course->isElectiveOption()
+            && ($course->course_type_code === CourseType::ELECTIVE_COURSE
+                || $withoutTerm);
+    }
+
+    /**
      * The plan category a course belongs to, taken from its course type.
      */
     public function defaultCategory(Course $course): string
