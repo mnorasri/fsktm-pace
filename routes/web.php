@@ -72,6 +72,7 @@ Route::middleware(['auth', 'password.changed', 'role:admin'])->prefix('admin')->
 
     Route::get('/configs', [ConfigController::class, 'index'])->name('configs.index');
     Route::put('/configs/settings', [ConfigController::class, 'settings'])->name('configs.settings');
+    Route::put('/configs/version', [ConfigController::class, 'updateVersion'])->name('configs.version');
     Route::put('/configs/schedule', [ConfigController::class, 'schedule'])->name('configs.schedule');
     Route::post('/configs/{type}', [ConfigController::class, 'store'])->name('configs.store');
     Route::put('/configs/{type}/{id}', [ConfigController::class, 'update'])->name('configs.update');

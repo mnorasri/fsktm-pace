@@ -15,6 +15,8 @@ return [
 
     'name' => env('APP_NAME', 'FSKTM PACE'),
 
+    'version' => env('APP_VERSION', '1.0.0'),
+
     'description' => 'Planning, Advising & Course Enrolment',
 
     'tagline' => 'Guided Planning. Integrated Advising. Streamlined Enrolment.',

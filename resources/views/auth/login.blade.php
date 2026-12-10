@@ -114,6 +114,9 @@
                             </button>
                         </form>
                     </div>
+                    <footer class="mt-6 text-center text-xs text-slate-400">
+                        {{ config('app.name') }} · @include('partials.app-version')
+                    </footer>
                 </div>
             </div>
         </div>

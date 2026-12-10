@@ -117,6 +117,18 @@
         </form>
     </x-card>
 
+    <x-card class="mt-6" title="Application Version" subtitle="The version displayed in every portal footer and on the login page">
+        <form method="POST" action="{{ route('admin.configs.version') }}" class="flex flex-wrap items-end gap-4">
+            @csrf
+            @method('PUT')
+            <div class="min-w-0 flex-1">
+                <x-field name="app_version" label="Version number" :value="$appVersion" placeholder="1.0.0" maxlength="50" required />
+                <p class="mt-1 text-xs text-slate-500">Enter the version without the “v” prefix, for example 1.0.1 or 1.1.0-beta.1.</p>
+            </div>
+            <button class="btn-primary"><x-icon name="check" class="size-4" /> Save version</button>
+        </form>
+    </x-card>
+
     {{-- Registration schedule --}}
     <x-card class="mt-6" pad title="Registration Schedule"
         subtitle="Deadlines for publishing offerings, student registration and advisor approvals"

@@ -14,6 +14,7 @@ use App\Support\RegistrationSchedule;
 use DateTimeImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -92,6 +93,7 @@ class ConfigController extends Controller
     public function index(): View
     {
         return view('admin.configs', [
+            'appVersion' => Setting::get('app_version', config('app.version')),
             'activeSession' => Setting::get('active_session', '2025/2026'),
             'activeSemester' => Setting::get('active_semester', '1'),
             'offeringCutoff' => RegistrationSchedule::offeringCutoff()?->toDateString(),
@@ -117,6 +119,21 @@ class ConfigController extends Controller
         Setting::put('active_semester', $data['active_semester']);
 
         return back()->with('status', 'Active academic term updated to '.$data['active_session'].' Semester '.$data['active_semester'].'.');
+    }
+
+    public function updateVersion(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'app_version' => ['required', 'string', 'max:50', 'regex:/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/'],
+        ], ['app_version.regex' => 'Enter a version such as 1.0.0 or 1.1.0-beta.1, without the v prefix.']);
+
+        $previous = Setting::get('app_version', config('app.version'));
+        Setting::put('app_version', $data['app_version']);
+        Log::notice('Application version updated by administrator.', [
+            'admin_id' => $request->user()->id, 'previous_version' => $previous, 'version' => $data['app_version'],
+        ]);
+
+        return back()->with('status', 'Application version updated to v'.$data['app_version'].'.');
     }
 
     /**

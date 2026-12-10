@@ -28,6 +28,8 @@
                 <footer class="border-t border-slate-200/70 px-4 py-5 text-center text-xs text-slate-400 sm:px-6 lg:px-8">
                     {{ config('app.name') }} · {{ config('app.description') }}
                     <span class="mx-1">·</span>
+                    @include('partials.app-version')
+                    <span class="mx-1">·</span>
                     <span class="font-mono">{{ now()->format('d M Y') }}</span>
                 </footer>
             </div>
