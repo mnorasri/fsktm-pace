@@ -36,7 +36,7 @@ class StudentRegistrationController extends Controller
             'snapshot' => $this->snapshot($registrations, $submission),
             'courseRequests' => CourseOfferingRequest::where('user_id', $student->id)
                 ->where('session', $session)->where('semester', $semester)
-                ->with(['course', 'advisorReviewer', 'hodReviewer'])->latest('id')->get(),
+                ->with(['course', 'advisorReviewer', 'hodReviewer', 'adminRejector'])->latest('id')->get(),
             'approvedRequestCourseIds' => $registrations->where('status', 'approved')
                 ->map(fn ($registration) => $registration->offering->course_id)->all(),
             'offerings' => Offering::where('session', $session)->where('semester', $semester)->where('is_offered', true)
@@ -150,6 +150,43 @@ class StudentRegistrationController extends Controller
         Log::notice('Student registration edited by administrator.', $audit);
 
         return redirect()->route('admin.students.registration.edit', $student)->with('status', 'Student registration updated.');
+    }
+
+    public function rejectRequest(Request $request, User $student, CourseOfferingRequest $courseRequest): RedirectResponse
+    {
+        abort_unless($student->role === User::ROLE_STUDENT && $courseRequest->user_id === $student->id, 404);
+        [$session, $semester] = $this->term();
+        $data = $request->validate([
+            'session' => ['required', Rule::in([$session])],
+            'semester' => ['required', Rule::in([$semester])],
+            'note' => ['required', 'string', 'max:2000'],
+        ], ['note.required' => 'Please provide a reason for rejecting this course request.']);
+
+        $previousStatus = DB::transaction(function () use ($courseRequest, $student, $request, $data, $session, $semester) {
+            $record = CourseOfferingRequest::whereKey($courseRequest->id)->lockForUpdate()->firstOrFail();
+            abort_unless($record->user_id === $student->id, 404);
+            if ($this->term() !== [$session, $semester] || $record->session !== $session || $record->semester !== $semester
+                || ! in_array($record->status, [CourseOfferingRequest::PENDING_ADVISOR, CourseOfferingRequest::PENDING_HOD], true)) {
+                throw ValidationException::withMessages(['course_request' => 'Only pending course requests for the active term can be rejected here. Reload the page.']);
+            }
+            $previous = $record->status;
+            $record->update([
+                'status' => CourseOfferingRequest::REJECTED,
+                'admin_rejected_by' => $request->user()->id,
+                'admin_rejection_note' => $data['note'],
+                'admin_rejected_at' => now(),
+                'extra_credit_status' => $record->extra_credit_status !== null ? 'rejected' : null,
+            ]);
+
+            return $previous;
+        }, 3);
+        Log::notice('Course request rejected by administrator.', [
+            'admin_id' => $request->user()->id, 'student_id' => $student->id, 'request_id' => $courseRequest->id,
+            'session' => $session, 'semester' => $semester, 'previous_status' => $previousStatus, 'reason' => $data['note'],
+        ]);
+
+        return redirect()->route('admin.students.registration.edit', $student)
+            ->with('status', 'Course request rejected. Existing registrations were not changed.');
     }
 
     private function term(): array

@@ -96,6 +96,7 @@ Route::middleware(['auth', 'password.changed', 'role:admin'])->prefix('admin')->
     Route::delete('/students/{student}/registration', StudentRegistrationResetController::class)->name('students.reset-registration');
     Route::get('/students/{student}/registration', [StudentRegistrationController::class, 'edit'])->name('students.registration.edit');
     Route::put('/students/{student}/registration', [StudentRegistrationController::class, 'update'])->name('students.registration.update');
+    Route::post('/students/{student}/registration/requests/{courseRequest}/reject', [StudentRegistrationController::class, 'rejectRequest'])->name('students.registration.requests.reject');
 
     Route::get('/hod', [HodController::class, 'index'])->name('hod.index');
     Route::post('/hod/{lecturer}/toggle', [HodController::class, 'toggle'])->name('hod.toggle');

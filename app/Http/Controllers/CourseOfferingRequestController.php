@@ -171,7 +171,7 @@ class CourseOfferingRequestController extends Controller
     private function listing(Request $request, string $mode): View
     {
         [$session, $semester] = $this->activeTerm();
-        $query = CourseOfferingRequest::with(['course', 'student.program', 'student.advisor', 'student.studyPlanEntries.course', 'advisorReviewer', 'hodReviewer']);
+        $query = CourseOfferingRequest::with(['course', 'student.program', 'student.advisor', 'student.studyPlanEntries.course', 'advisorReviewer', 'hodReviewer', 'adminRejector']);
 
         if ($mode === 'student') {
             $query->where('user_id', $request->user()->id);

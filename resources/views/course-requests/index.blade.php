@@ -129,6 +129,8 @@
                             @if ($record->advisor_reviewed_at)
                                 {{ $record->advisorReviewer?->name ?? 'Advisor' }} · {{ $record->advisor_reviewed_at->format('d M Y, H:i') }}
                                 · {{ $record->forwarded_at ? 'Forwarded to Head of Department' : 'Rejected' }}
+                            @elseif ($record->admin_rejected_at)
+                                Closed by administrator before advisor review
                             @else
                                 Awaiting {{ $record->student->advisor?->name ?? 'academic advisor' }}
                             @endif
@@ -143,6 +145,8 @@
                             @if ($record->hod_reviewed_at)
                                 {{ $record->hodReviewer?->name ?? 'Head of Department' }} · {{ $record->hod_reviewed_at->format('d M Y, H:i') }}
                                 · {{ $record->status === 'approved' ? 'Approved' : 'Rejected' }}
+                            @elseif ($record->admin_rejected_at)
+                                Closed by administrator
                             @elseif ($record->forwarded_at)
                                 Awaiting final decision
                             @else
@@ -154,6 +158,14 @@
                         @endif
                     </div>
                 </div>
+
+                @if ($record->admin_rejected_at)
+                    <div class="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3">
+                        <p class="text-xs font-semibold text-rose-800">Administrator rejection</p>
+                        <p class="mt-1 text-xs text-rose-700">{{ $record->adminRejector?->name ?? 'Administrator' }} · {{ $record->admin_rejected_at->format('d M Y, H:i') }}</p>
+                        <p class="mt-2 whitespace-pre-line break-words text-sm text-rose-800">{{ $record->admin_rejection_note }}</p>
+                    </div>
+                @endif
 
                 @if ($advisorAction || $hodAction)
                     <form method="POST" action="{{ route($advisorAction ? 'advisor.course-requests.review' : 'advisor.course-requests.hod.review', $record) }}"

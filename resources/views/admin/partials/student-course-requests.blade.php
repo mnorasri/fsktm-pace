@@ -1,5 +1,5 @@
 <x-card class="mt-5" title="Request Course"
-    subtitle="Read-only course requests for {{ $activeSession }} · Semester {{ $activeSemester }}. Editing registration does not change these requests.">
+    subtitle="Course requests for {{ $activeSession }} · Semester {{ $activeSemester }}. Admins can reject pending requests; existing registrations are not removed.">
     <div class="overflow-x-auto">
         <table class="data-table">
             <thead>
@@ -9,6 +9,7 @@
                     <th>Request status</th>
                     <th>Extra Credit</th>
                     <th>Reason / review feedback</th>
+                    <th>Admin action</th>
                 </tr>
             </thead>
             <tbody>
@@ -55,10 +56,35 @@
                                     <p class="text-slate-400">{{ $courseRequest->hodReviewer?->name ?? 'Head of Department' }} · {{ $courseRequest->hod_reviewed_at?->format('d/m/Y H:i') }}</p>
                                 </div>
                             @endif
+                            @if ($courseRequest->admin_rejection_note)
+                                <div class="rounded-xl bg-rose-50 p-2 text-rose-800">
+                                    <p class="whitespace-pre-line break-words"><span class="font-semibold">Admin:</span> {{ $courseRequest->admin_rejection_note }}</p>
+                                    <p class="text-rose-600">{{ $courseRequest->adminRejector?->name ?? 'Administrator' }} · {{ $courseRequest->admin_rejected_at?->format('d/m/Y H:i') }}</p>
+                                </div>
+                            @endif
+                        </td>
+                        <td class="min-w-64 align-top">
+                            @if (in_array($courseRequest->status, ['pending_advisor', 'pending_hod'], true))
+                                <form method="POST" action="{{ route('admin.students.registration.requests.reject', [$student, $courseRequest]) }}" class="space-y-2"
+                                    data-confirm="Reject {{ $courseRequest->course->code }} for {{ $student->student_id }}? Existing course registrations will not be removed.">
+                                    @csrf
+                                    <input type="hidden" name="session" value="{{ $activeSession }}">
+                                    <input type="hidden" name="semester" value="{{ $activeSemester }}">
+                                    <input type="hidden" name="reject_request_id" value="{{ $courseRequest->id }}">
+                                    <label class="block">
+                                        <span class="label">Rejection reason (required)</span>
+                                        <textarea name="note" rows="2" maxlength="2000" required class="input"
+                                            aria-label="Reason for rejecting {{ $courseRequest->course->code }}">{{ (string) old('reject_request_id') === (string) $courseRequest->id ? old('note') : '' }}</textarea>
+                                    </label>
+                                    <button class="btn-danger btn-sm">Reject Request</button>
+                                </form>
+                            @else
+                                <span class="text-xs text-slate-500">Final decision recorded</span>
+                            @endif
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="text-center text-slate-500">No course requests for this student in the active term.</td></tr>
+                    <tr><td colspan="6" class="text-center text-slate-500">No course requests for this student in the active term.</td></tr>
                 @endforelse
             </tbody>
         </table>

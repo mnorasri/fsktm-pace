@@ -8,10 +8,91 @@ use App\Models\PreRegistration;
 use App\Models\RegistrationSubmission;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\CurriculumService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
+
+test('admins can reject pending requests and release reserved credits without removing registrations or advisor feedback', function (string $status) {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $course = Course::create(['code' => 'REJECTREQ03', 'name' => 'Requested course', 'credits' => 3]);
+    $record = CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'session' => '20262027', 'semester' => '2',
+        'status' => $status, 'reason' => 'Need the course', 'advisor_note' => 'Original advisor feedback',
+        'extra_credit_status' => 'pending', 'extra_credits' => 3,
+    ]);
+    $curriculum = app(CurriculumService::class);
+    expect($curriculum->totalCommittedCredits($student, '20262027', '2'))->toBe(6);
+    $url = route('admin.students.registration.requests.reject', [$student, $record]);
+    $this->actingAs($admin)->get(route('admin.students.registration.edit', $student))->assertOk()
+        ->assertSee($url, false)->assertSee('Reject Request');
+    Log::spy();
+
+    $this->post($url, [
+        'session' => '20262027', 'semester' => '2', 'note' => 'Not required <script>unsafe()</script>',
+    ])->assertRedirect(route('admin.students.registration.edit', $student))->assertSessionHasNoErrors();
+
+    expect($record->refresh()->status)->toBe('rejected');
+    expect($record->admin_rejected_by)->toBe($admin->id);
+    expect($record->admin_rejected_at)->not->toBeNull();
+    expect($record->advisor_note)->toBe('Original advisor feedback');
+    expect($record->extra_credit_status)->toBe('rejected');
+    expect($record->statusLabel())->toBe('Rejected by administrator');
+    expect($curriculum->totalCommittedCredits($student, '20262027', '2'))->toBe(3);
+    $this->assertModelExists($registration);
+    Log::shouldHaveReceived('notice')->with('Course request rejected by administrator.', Mockery::on(fn ($data) => $data['request_id'] === $record->id && $data['admin_id'] === $admin->id))->once();
+    $this->actingAs($student)->get(route('student.course-requests.index'))->assertOk()
+        ->assertSee('Rejected by administrator')->assertSee('Not required <script>unsafe()</script>')
+        ->assertDontSee('<script>unsafe()</script>', false);
+})->with(['pending_advisor', 'pending_hod']);
+
+test('admin request rejection rejects final decisions and historical requests without overwriting their history', function (string $status, string $semester) {
+    [$admin, $student, , $course] = adminRegistrationFixture();
+    $record = CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'session' => '20262027', 'semester' => $semester,
+        'status' => $status, 'reason' => 'Original request',
+    ]);
+
+    $this->actingAs($admin)->post(route('admin.students.registration.requests.reject', [$student, $record]), [
+        'session' => '20262027', 'semester' => '2', 'note' => 'Attempt to reject',
+    ])->assertSessionHasErrors('course_request');
+
+    expect($record->refresh()->status)->toBe($status);
+    expect($record->admin_rejected_at)->toBeNull();
+})->with([['approved', '2'], ['rejected', '2'], ['pending_advisor', '1']]);
+
+test('admin rejection requires a reason and cannot target another students request', function () {
+    [$admin, $student, , $course] = adminRegistrationFixture();
+    $record = CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'session' => '20262027', 'semester' => '2',
+        'status' => 'pending_advisor', 'reason' => 'Original request',
+    ]);
+    $other = User::factory()->create(['role' => 'student']);
+    $this->actingAs($admin)->post(route('admin.students.registration.requests.reject', [$student, $record]), [
+        'session' => '20262027', 'semester' => '2',
+    ])->assertSessionHasErrors('note');
+    $this->post(route('admin.students.registration.requests.reject', [$other, $record]), [
+        'session' => '20262027', 'semester' => '2', 'note' => 'Wrong student',
+    ])->assertNotFound();
+
+    expect($record->refresh()->status)->toBe('pending_advisor');
+});
+
+test('nonadmins cannot use the admin course request rejection endpoint', function (string $role, bool $hod) {
+    [, $student, , $course] = adminRegistrationFixture();
+    $record = CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'session' => '20262027', 'semester' => '2',
+        'status' => 'pending_advisor', 'reason' => 'Original request',
+    ]);
+    $user = User::factory()->create(['role' => $role, 'is_hod' => $hod]);
+
+    $this->actingAs($user)->post(route('admin.students.registration.requests.reject', [$student, $record]), [
+        'session' => '20262027', 'semester' => '2', 'note' => 'Not authorized',
+    ])->assertForbidden();
+
+    expect($record->refresh()->status)->toBe('pending_advisor');
+})->with([['student', false], ['advisor', false], ['advisor', true]]);
 
 test('admin registration editor lists only the selected students current-term requests with review feedback and extra credit status', function () {
     [$admin, $student, , $course] = adminRegistrationFixture();

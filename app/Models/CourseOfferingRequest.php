@@ -25,6 +25,7 @@ class CourseOfferingRequest extends Model
         'advisor_reviewed_by', 'advisor_note', 'advisor_reviewed_at', 'forwarded_at',
         'hod_reviewed_by', 'hod_note', 'hod_reviewed_at',
         'extra_credit_status', 'extra_credits',
+        'admin_rejected_by', 'admin_rejection_note', 'admin_rejected_at',
     ];
 
     protected function casts(): array
@@ -34,6 +35,7 @@ class CourseOfferingRequest extends Model
             'advisor_reviewed_at' => 'datetime',
             'forwarded_at' => 'datetime',
             'hod_reviewed_at' => 'datetime',
+            'admin_rejected_at' => 'datetime',
         ];
     }
 
@@ -57,13 +59,20 @@ class CourseOfferingRequest extends Model
         return $this->belongsTo(User::class, 'hod_reviewed_by');
     }
 
+    public function adminRejector(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'admin_rejected_by');
+    }
+
     public function statusLabel(bool $registered = true): string
     {
         return match ($this->status) {
             self::PENDING_ADVISOR => 'Awaiting advisor review',
             self::PENDING_HOD => 'Forwarded to Head of Department',
             self::APPROVED => $registered ? 'Approved — student registered' : 'Approved — registration pending',
-            self::REJECTED => $this->hod_reviewed_at ? 'Rejected by Head of Department' : 'Rejected by advisor',
+            self::REJECTED => $this->admin_rejected_at
+                ? 'Rejected by administrator'
+                : ($this->hod_reviewed_at ? 'Rejected by Head of Department' : 'Rejected by advisor'),
         };
     }
 }
