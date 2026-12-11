@@ -1,8 +1,13 @@
 @extends('layouts.app')
 @section('title', 'Edit Student Registration')
 @section('content')
-    @php($restoreChanges = old('snapshot') === $snapshot)
-    @php($registeredCredits = (int) $registrations->whereIn('status', ['pending', 'approved'])->sum('credits'))
+    @php
+        $restoreChanges = old('snapshot') === $snapshot;
+        $registeredCredits = (int) $registrations->whereIn('status', ['pending', 'approved'])->sum('credits');
+        $currentSubmissionStatus = $submission?->status === 'returned' ? 'rejected' : ($submission?->status ?? 'draft');
+        $statusLabels = ['draft' => 'Not submitted', 'submitted' => 'Submitted', 'approved' => 'Approved', 'rejected' => 'Rejected'];
+        $statusTones = ['draft' => 'slate', 'submitted' => 'sky', 'approved' => 'emerald', 'rejected' => 'rose'];
+    @endphp
     <x-page-header title="Student Registration"
         subtitle="{{ $student->student_id }} · {{ $student->name }} · {{ $activeSession }} · Semester {{ $activeSemester }}">
         <x-slot:actions>
@@ -54,6 +59,36 @@
         <input type="hidden" name="session" value="{{ $activeSession }}">
         <input type="hidden" name="semester" value="{{ $activeSemester }}">
         <input type="hidden" name="snapshot" value="{{ $snapshot }}">
+        <x-card title="Registration Status" subtitle="System administrators can change the student's overall registration status for the active term.">
+            <div class="mb-4 flex flex-wrap items-center gap-2">
+                <span class="text-sm text-slate-500">Current registration status:</span>
+                <x-badge :tone="$statusTones[$currentSubmissionStatus] ?? 'slate'" dot>{{ $statusLabels[$currentSubmissionStatus] ?? ucfirst($currentSubmissionStatus) }}</x-badge>
+            </div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <label class="block" for="registration-status">
+                    <span class="label">Change registration status</span>
+                    <select id="registration-status" name="submission_status" class="select" required aria-describedby="registration-status-help">
+                        @foreach ($statusLabels as $value => $label)
+                            <option value="{{ $value }}" @selected(($restoreChanges ? old('submission_status', $currentSubmissionStatus) : $currentSubmissionStatus) === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <span id="registration-status-help" class="mt-1 block text-xs text-slate-500">Not submitted reopens student editing. Submitted sends the registration to PAK for review.</span>
+                </label>
+                <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                    Approved requires every remaining course below to be Approved.
+                    Rejected allows the student to revise and resubmit; existing course approvals are kept.
+                    New courses are Pending, so choose Submitted or Not submitted when adding to an approved registration.
+                </div>
+                <label class="block md:col-span-2">
+                    <span class="label">Reason for changes (required)</span>
+                    <textarea name="reason" rows="3" maxlength="2000" required class="input">{{ old('reason') }}</textarea>
+                    <span class="mt-1 block text-xs text-slate-500">Status changes and previous values are recorded in the system audit log.</span>
+                </label>
+            </div>
+            <div class="mt-4 flex justify-end">
+                <button class="btn-primary">Save registration changes</button>
+            </div>
+        </x-card>
         <x-card title="Current-term courses" subtitle="Changes apply only to this student's active-term registration. Study plans and course requests are not changed.">
             <div class="overflow-x-auto">
                 <table class="data-table">
@@ -104,22 +139,10 @@
                     </select>
                     <span class="mt-1 block text-xs text-slate-500">Admin correction: all active-term offered courses are available. New courses are Pending. Verify study-plan suitability.</span>
                 </label>
-                <label class="block">
-                    <span class="label">Submission status</span>
-                    <select name="submission_status" class="select" required>
-                        @foreach (['draft' => 'Not submitted / reopen for student editing', 'submitted' => 'Submitted — awaiting PAK review', 'approved' => 'Approved — all courses must be approved', 'rejected' => 'Rejected — student must revise'] as $value => $label)
-                            @php($currentSubmissionStatus = $submission?->status === 'returned' ? 'rejected' : ($submission?->status ?? 'draft'))
-                            <option value="{{ $value }}" @selected(($restoreChanges ? old('submission_status', $currentSubmissionStatus) : $currentSubmissionStatus) === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    <span class="mt-1 block text-xs text-slate-500">When adding a course to an approved submission, choose Submitted or Not submitted.</span>
-                </label>
-                <label class="block md:col-span-2">
-                    <span class="label">Reason for changes (required)</span>
-                    <textarea name="reason" rows="3" maxlength="2000" required class="input">{{ old('reason') }}</textarea>
-                    <span class="mt-1 block text-xs text-slate-500">Changes and previous values are recorded in the system audit log. Credit limits still apply; reducing an existing overload is allowed.</span>
+                <div class="text-xs text-slate-500">
+                    <p>Credit limits still apply; reducing an existing overload is allowed.</p>
                     <span class="mt-1 block text-xs text-slate-500">Removing a course does not cancel its course request. An approved request may register the course again when synchronized.</span>
-                </label>
+                </div>
             </div>
             <div class="mt-5 flex justify-end gap-2">
                 <a href="{{ route('admin.students.index', ['search' => $student->student_id]) }}" class="btn-ghost">Cancel</a>

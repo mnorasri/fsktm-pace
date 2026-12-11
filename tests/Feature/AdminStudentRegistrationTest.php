@@ -13,6 +13,34 @@ use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
 
+test('admin registration status panel can submit reject and reopen a students registration without changing course approvals', function (string $status) {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $registration->update(['status' => 'approved', 'reviewed_by' => $admin->id, 'reviewed_at' => now()]);
+    RegistrationSubmission::create([
+        'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'approved',
+    ]);
+    $response = $this->actingAs($admin)->get(route('admin.students.registration.edit', $student))->assertOk()
+        ->assertSeeInOrder(['Registration Status', 'Change registration status', 'Current-term courses'])
+        ->assertSee('id="registration-status" name="submission_status"', false);
+    $payload = [
+        'session' => '20262027', 'semester' => '2', 'snapshot' => $response->viewData('snapshot'),
+        'reason' => 'Administrative status correction.', 'submission_status' => $status,
+        'registrations' => [['id' => $registration->id, 'status' => 'approved']],
+    ];
+
+    $this->put(route('admin.students.registration.update', $student), $payload)->assertSessionHasNoErrors();
+
+    expect($registration->refresh()->status)->toBe('approved');
+    if ($status === 'draft') {
+        $this->assertDatabaseMissing('registration_submissions', ['user_id' => $student->id]);
+    } else {
+        $this->assertDatabaseHas('registration_submissions', [
+            'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => $status,
+            'note' => 'Administrative status correction.',
+        ]);
+    }
+})->with(['draft', 'submitted', 'approved', 'rejected']);
+
 test('admin registration summary separates approved pending and requested credits and excludes rejected courses', function () {
     [$admin, $student, $registration] = adminRegistrationFixture();
     $registration->update(['status' => 'approved']);
