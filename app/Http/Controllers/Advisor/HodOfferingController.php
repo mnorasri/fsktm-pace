@@ -87,16 +87,30 @@ class HodOfferingController extends Controller
 
         // Students already registered, counted per PAK group — the academic
         // advisor each student belongs to.
-        $registered = PreRegistration::query()
+        $registeredStudents = PreRegistration::query()
             ->whereIn('offering_id', $offerings->pluck('id'))
-            ->with('student.advisor')
-            ->get()
+            ->with(['student.advisor', 'student.program'])
+            ->get();
+        $programmeGroups = fn ($rows) => $rows
+            ->groupBy(fn (PreRegistration $registration) => $registration->student?->program_id ?? 'unassigned')
+            ->map(fn ($group) => [
+                'program' => $group->first()->student?->program,
+                'students' => $group->count(),
+                'statuses' => $group->countBy('status'),
+                'student_list' => $group->sortBy(fn ($r) => $r->student?->name)->map(fn (PreRegistration $r) => [
+                    'name' => $r->student?->name, 'matric' => $r->student?->student_id,
+                    'section' => $r->section, 'status' => $r->status,
+                ])->values(),
+            ])
+            ->sortBy(fn ($row) => $row['program']?->code ?? 'zzzz')->values();
+        $registered = $registeredStudents
             ->groupBy('offering_id')
             ->map(fn ($rows) => $rows
                 ->groupBy(fn (PreRegistration $registration) => $registration->student?->advisor?->id ?? 0)
                 ->map(fn ($group) => [
                     'advisor' => $group->first()->student?->advisor,
                     'students' => $group->count(),
+                    'program_groups' => $programmeGroups($group),
                     'student_list' => $group->map(fn (PreRegistration $r) => [
                         'id' => $r->student?->id,
                         'name' => $r->student?->name,
@@ -119,6 +133,7 @@ class HodOfferingController extends Controller
                     'advisor' => $byAdvisor[$advisorId]['advisor'],
                     'students' => $byAdvisor[$advisorId]['students'],
                     'student_list' => $byAdvisor[$advisorId]['student_list'] ?? collect(),
+                    'program_groups' => $byAdvisor[$advisorId]['program_groups'] ?? collect(),
                     'assignments' => $assigned->get($advisorId, collect()),
                 ])
                 ->merge($assigned
@@ -127,6 +142,7 @@ class HodOfferingController extends Controller
                         'advisor' => $group->advisor,
                         'students' => 0,
                         'student_list' => collect(),
+                        'program_groups' => collect(),
                         'assignments' => collect([$group]),
                     ]))
                 ->sortByDesc('students')

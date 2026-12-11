@@ -68,6 +68,52 @@ function makeOfferingWithPakGroups(): array
     return [$hod, $offering, $norasri, $nurezayana];
 }
 
+test('manage offering groups students by PAK first and then by programme within each PAK', function () {
+    [$hod, $offering, $firstAdvisor, $secondAdvisor] = makeOfferingWithPakGroups();
+    $program = Program::create(['code' => 'SYN', 'name' => 'Secondary <script>unsafe()</script> programme']);
+    foreach ([$firstAdvisor, $secondAdvisor] as $advisor) {
+        $student = User::factory()->create(['role' => 'student', 'program_id' => $program->id, 'advisor_id' => $advisor->staff_id]);
+        PreRegistration::create([
+            'user_id' => $student->id, 'offering_id' => $offering->id,
+            'session' => '2025/2026', 'semester' => '1', 'credits' => 3, 'status' => 'pending', 'section' => '02',
+        ]);
+    }
+    $unassigned = User::factory()->create(['role' => 'student', 'program_id' => null, 'advisor_id' => null]);
+    PreRegistration::create([
+        'user_id' => $unassigned->id, 'offering_id' => $offering->id,
+        'session' => '2025/2026', 'semester' => '1', 'credits' => 3, 'status' => 'pending',
+    ]);
+    $historicalProgram = Program::create(['code' => 'HIST', 'name' => 'Historical programme only']);
+    $historicalStudent = User::factory()->create(['role' => 'student', 'program_id' => $historicalProgram->id]);
+    $historicalOffering = Offering::create(['course_id' => $offering->course_id, 'session' => '2024/2025', 'semester' => '1']);
+    PreRegistration::create([
+        'user_id' => $historicalStudent->id, 'offering_id' => $historicalOffering->id,
+        'session' => '2024/2025', 'semester' => '1', 'credits' => 3, 'status' => 'approved',
+    ]);
+
+    $this->actingAs($hod)->get(route('advisor.offering.manage'))->assertOk()
+        ->assertSee('Students by programme')->assertSee('No programme assigned')
+        ->assertSee('SYN · 1 student(s)')->assertSee('PAK · 2 student(s)')
+        ->assertSee($program->name)->assertDontSee('<script>unsafe()</script>', false)
+        ->assertDontSee('Historical programme only')
+        ->assertViewHas('groupPanels', function ($panels) use ($offering, $program, $firstAdvisor, $secondAdvisor) {
+            $paks = $panels[$offering->id];
+            $first = $paks->first(fn ($row) => $row['advisor']?->id === $firstAdvisor->id);
+            $second = $paks->first(fn ($row) => $row['advisor']?->id === $secondAdvisor->id);
+            $firstProgramme = $first['program_groups']->first(fn ($row) => $row['program']?->id === $program->id);
+            $secondProgramme = $second['program_groups']->first(fn ($row) => $row['program']?->id === $program->id);
+
+            return $paks->sum('students') === 6
+                && $first['program_groups']->count() === 2 && $first['program_groups']->sum('students') === 3
+                && $second['program_groups']->count() === 2 && $second['program_groups']->sum('students') === 2
+                && $firstProgramme['students'] === 1 && $secondProgramme['students'] === 1
+                && $firstProgramme['statuses']['pending'] === 1
+                && $firstProgramme['student_list']->first()['section'] === '02';
+        });
+
+    expect($offering->groups()->count())->toBe(0);
+});
+
 test('manage offering totals the students registered by each PAK group', function () {
     [$hod, , $norasri, $nurezayana] = makeOfferingWithPakGroups();
 

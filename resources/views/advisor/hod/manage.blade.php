@@ -191,7 +191,7 @@
                                 <th>Course Code</th>
                                 <th>Course Name</th>
                                 <th class="text-center">Registered</th>
-                                <th>Section &amp; lecturer per PAK group</th>
+                                <th>Section &amp; lecturer per PAK group<span class="mt-1 block text-[10px] font-normal normal-case text-slate-400">PAK → Programme → Students</span></th>
                                 <th>Coordinator</th>
                             </tr>
                         </thead>
@@ -305,6 +305,7 @@
                                                     <div class="space-y-2 rounded-xl border border-slate-200 bg-white p-2">
                                                         <span class="block text-[11px] font-semibold text-slate-600">{{ $row['advisor']->name }}</span>
                                                         <span class="block text-[10px] text-slate-400">{{ $row['students'] }} student(s) in this PAK group</span>
+                                                        @include('advisor.hod.partials.programme-groups')
 
                                                         @php($offeringSectionsForThis = $offeringSections[$offering->id] ?? collect())
                                                         @if (($row['student_list'] ?? collect())->isNotEmpty() && $offeringSectionsForThis->isNotEmpty())
@@ -353,10 +354,13 @@
                                                         @endif
                                                     </div>
                                                 @else
+                                                    <div class="space-y-2">
                                                     <p class="rounded-xl border border-dashed border-amber-200 bg-amber-50/60 px-3 py-2 text-[11px] text-amber-700">
                                                         {{ $row['students'] }} student(s) registered without a PAK group —
                                                         give each student an academic advisor to split them into their own section.
                                                     </p>
+                                                    @include('advisor.hod.partials.programme-groups')
+                                                    </div>
                                                 @endif
                                             @endforeach
 
