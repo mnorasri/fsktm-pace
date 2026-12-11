@@ -150,4 +150,5 @@
             </div>
         </x-card>
     </form>
+    @include('admin.partials.student-course-requests')
 @endsection

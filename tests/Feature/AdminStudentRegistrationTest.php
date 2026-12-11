@@ -13,6 +13,48 @@ use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
 
+test('admin registration editor lists only the selected students current-term requests with review feedback and extra credit status', function () {
+    [$admin, $student, , $course] = adminRegistrationFixture();
+    $request = CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'session' => '20262027', 'semester' => '2',
+        'status' => 'rejected', 'reason' => 'Need this course for graduation.',
+        'advisor_reviewed_by' => $admin->id, 'advisor_note' => 'Please revise <script>unsafe()</script>',
+        'advisor_reviewed_at' => now(), 'extra_credit_status' => 'rejected', 'extra_credits' => 3,
+    ]);
+    $other = User::factory()->create(['role' => 'student']);
+    foreach ([[$other->id, '2', 'Other student private reason'], [$student->id, '1', 'Other term private reason']] as [$id, $semester, $reason]) {
+        CourseOfferingRequest::create([
+            'user_id' => $id, 'course_id' => $course->id, 'session' => '20262027', 'semester' => $semester,
+            'status' => 'pending_advisor', 'reason' => $reason,
+        ]);
+    }
+
+    $this->actingAs($admin)->get(route('admin.students.registration.edit', $student))->assertOk()
+        ->assertViewHas('courseRequests', fn ($rows) => $rows->modelKeys() === [$request->id])
+        ->assertSee('Request Course')->assertSee('Rejected by advisor')
+        ->assertSee('Need this course for graduation.')
+        ->assertSee('Please revise <script>unsafe()</script>')
+        ->assertDontSee('<script>unsafe()</script>', false)
+        ->assertSee('3 extra credit(s)')
+        ->assertDontSee('Other student private reason')->assertDontSee('Other term private reason');
+});
+
+test('admin request list distinguishes HoD approvals with and without an approved registration', function (bool $registered) {
+    [$admin, $student, $registration, $course] = adminRegistrationFixture();
+    if ($registered) {
+        $registration->update(['status' => 'approved']);
+    }
+    CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'session' => '20262027', 'semester' => '2',
+        'status' => 'approved', 'reason' => 'Required course', 'hod_reviewed_by' => $admin->id,
+        'hod_note' => 'Approved after review', 'hod_reviewed_at' => now(),
+    ]);
+
+    $this->actingAs($admin)->get(route('admin.students.registration.edit', $student))->assertOk()
+        ->assertSee($registered ? 'Approved — student registered' : 'Approved — registration pending')
+        ->assertSee('Approved after review');
+})->with([false, true]);
+
 test('admin registration status panel can submit reject and reopen a students registration without changing course approvals', function (string $status) {
     [$admin, $student, $registration] = adminRegistrationFixture();
     $registration->update(['status' => 'approved', 'reviewed_by' => $admin->id, 'reviewed_at' => now()]);

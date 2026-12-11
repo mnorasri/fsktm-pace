@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CourseOfferingRequest;
 use App\Models\Offering;
 use App\Models\PreRegistration;
 use App\Models\RegistrationSubmission;
@@ -33,6 +34,11 @@ class StudentRegistrationController extends Controller
             'student' => $student, 'registrations' => $registrations, 'submission' => $submission,
             'activeSession' => $session, 'activeSemester' => $semester,
             'snapshot' => $this->snapshot($registrations, $submission),
+            'courseRequests' => CourseOfferingRequest::where('user_id', $student->id)
+                ->where('session', $session)->where('semester', $semester)
+                ->with(['course', 'advisorReviewer', 'hodReviewer'])->latest('id')->get(),
+            'approvedRequestCourseIds' => $registrations->where('status', 'approved')
+                ->map(fn ($registration) => $registration->offering->course_id)->all(),
             'offerings' => Offering::where('session', $session)->where('semester', $semester)->where('is_offered', true)
                 ->whereHas('course', fn ($q) => $q->where('is_active', true)
                     ->where(fn ($q) => $q->whereNull('course_type_code')->orWhere('course_type_code', '!=', 'CT07A')))
