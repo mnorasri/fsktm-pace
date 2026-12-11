@@ -33,6 +33,8 @@ class StudyPlanService
      */
     public function entriesFor(User $student): Collection
     {
+        // Repair legacy plan reassignments before showing a saved planning copy.
+        app(StudentStudyPlanSyncService::class)->synchronize($student);
         $this->ensurePlanEntries($student);
         $this->resolveAlternativeGroups($student);
 

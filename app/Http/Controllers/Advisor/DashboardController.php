@@ -7,6 +7,7 @@ use App\Models\PreRegistration;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\CurriculumService;
+use App\Services\StudentStudyPlanSyncService;
 use App\Services\StudyPlanService;
 use App\Support\StudyPlanRows;
 use Illuminate\View\View;
@@ -122,6 +123,13 @@ class DashboardController extends Controller
      */
     private function buildRow(User $student, ?string $session, ?string $semester): array
     {
+        if ($student->studyPlanEntries->contains(fn ($entry) => $entry->course_plan_id !== null
+            && (int) $entry->course_plan_id !== (int) $student->plan_id)) {
+            app(StudentStudyPlanSyncService::class)->synchronize($student);
+            // Reload with the active-term submission constraint, not an
+            // unconstrained relation refreshed from a previous term.
+            $student = $this->adviseeQuery(auth()->user(), $session, $semester)->findOrFail($student->id);
+        }
         // The same per-year odd / even grid the student sees on their own
         // Study Plan page, so a plan can be reviewed as it was built.
         $grid = $this->plans->grid($student, $student->studyPlanEntries);

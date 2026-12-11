@@ -31,6 +31,18 @@
     @endif
 
     @if ($mode === 'student')
+        <section class="mb-5 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+            aria-labelledby="course-request-alert-title">
+            <x-icon name="warning" class="mt-0.5 size-5 shrink-0 text-amber-600" />
+            <div class="min-w-0 space-y-2">
+                <h2 id="course-request-alert-title" class="font-bold">Important: genuine academic reasons only</h2>
+                <p>Only course requests supported by a genuine academic reason will be considered.</p>
+                <p>For example, you are in your <strong>final semester</strong> and need the course to complete the
+                    <strong>credit requirements for graduation</strong>.</p>
+                <p>Clearly explain your circumstances. Requests without a valid justification may be rejected.
+                    All requests remain subject to academic advisor review and Head of Department approval.</p>
+            </div>
+        </section>
         <p class="mb-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
             <span class="font-semibold">Committed: {{ $committedCredits }} / {{ $creditLimit }} credits</span>
             — pre-registered courses plus outstanding course requests. Rejected requests do not reserve credits.

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\StudentStudyPlanSyncService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -37,6 +38,23 @@ class User extends Authenticatable
      * foreign keys carry the change through all other tables automatically.
      */
     public function save(array $options = []): bool
+    {
+        if ($this->exists && $this->isStudent() && $this->isDirty('plan_id')) {
+            return $this->getConnection()->transaction(function () use ($options) {
+                $this->newQuery()->whereKey($this->getRawOriginal('id'))->lockForUpdate()->firstOrFail();
+                $saved = $this->saveWithIdentifiers($options);
+                if ($saved) {
+                    app(StudentStudyPlanSyncService::class)->synchronize($this, true);
+                }
+
+                return $saved;
+            });
+        }
+
+        return $this->saveWithIdentifiers($options);
+    }
+
+    private function saveWithIdentifiers(array $options): bool
     {
         if (! $this->exists || ! $this->isDirty(['role', 'staff_id', 'student_id', 'id'])) {
             return parent::save($options);

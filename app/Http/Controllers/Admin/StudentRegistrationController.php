@@ -10,6 +10,7 @@ use App\Models\RegistrationSubmission;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\CurriculumService;
+use App\Services\StudentStudyPlanSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -24,6 +25,7 @@ class StudentRegistrationController extends Controller
     public function edit(User $student, CurriculumService $curriculum): View
     {
         abort_unless($student->role === User::ROLE_STUDENT, 404);
+        app(StudentStudyPlanSyncService::class)->synchronize($student);
         [$session, $semester] = $this->term();
         $student->load(['plan', 'program', 'advisor']);
         $registrations = $student->preRegistrations()->where('session', $session)->where('semester', $semester)

@@ -217,7 +217,7 @@ Route::middleware(['auth', 'password.changed', 'hod'])->prefix('advisor')->name(
 // -------------------------------------------------------------------
 // Student portal
 // -------------------------------------------------------------------
-Route::middleware(['auth', 'password.changed', 'role:student'])->prefix('student')->name('student.')->group(function () {
+Route::middleware(['auth', 'password.changed', 'role:student', 'study-plan.current'])->prefix('student')->name('student.')->group(function () {
     Route::get('/course-requests', [CourseOfferingRequestController::class, 'studentIndex'])->name('course-requests.index');
     Route::post('/course-requests', [CourseOfferingRequestController::class, 'store'])->name('course-requests.store');
     Route::get('/', [StudentDashboardController::class, 'index'])->name('dashboard');

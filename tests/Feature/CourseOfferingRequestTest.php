@@ -49,6 +49,19 @@ function pendingCourseRequest(User $student, Course $course, bool $forwarded = f
     ]);
 }
 
+test('students see the genuine academic reason alert above the course request form', function () {
+    [$student, $advisor, $hod] = courseRequestFixture();
+
+    $this->actingAs($student)->get(route('student.course-requests.index'))->assertOk()
+        ->assertSeeInOrder(['Important: genuine academic reasons only', 'final semester', 'credit requirements for graduation', 'Request an unoffered course'])
+        ->assertSee('Requests without a valid justification may be rejected.')
+        ->assertSee('All requests remain subject to academic advisor review and Head of Department approval.');
+    $this->actingAs($advisor)->get(route('advisor.course-requests.index'))->assertOk()
+        ->assertDontSee('course-request-alert-title');
+    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index'))->assertOk()
+        ->assertDontSee('course-request-alert-title');
+});
+
 test('HoD approval registers the student and updates Manage Offering', function () {
     [$student, $advisor, $hod, $course] = courseRequestFixture();
 

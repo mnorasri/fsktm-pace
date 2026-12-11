@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureCurrentStudentStudyPlan;
 use App\Http\Middleware\EnsureCurriculumManager;
 use App\Http\Middleware\EnsureHod;
 use App\Http\Middleware\EnsureOfferingWindowOpen;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'curriculum' => EnsureCurriculumManager::class,
             'password.changed' => EnsurePasswordChanged::class,
             'offering.window' => EnsureOfferingWindowOpen::class,
+            'study-plan.current' => EnsureCurrentStudentStudyPlan::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
