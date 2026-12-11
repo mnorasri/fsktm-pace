@@ -84,11 +84,21 @@ class StudentRegistrationController extends Controller
             }
             $before = ['registrations' => $rows->toArray(), 'submission' => $submission?->toArray()];
             $previousCredits = $curriculum->totalCommittedCredits($student, $session, $semester);
+            $previousStatus = $submission?->status === 'returned' ? 'rejected' : ($submission?->status ?? 'draft');
+            $synchronizedStatus = $data['submission_status'] !== $previousStatus
+                ? match ($data['submission_status']) {
+                    'approved' => 'approved',
+                    'rejected' => 'rejected',
+                    default => 'pending',
+                }
+            : null;
             foreach ($rows as $row) {
-                $status = $changes[$row->id]['status'];
+                $status = $changes[$row->id]['status'] === 'remove'
+                    ? 'remove'
+                    : ($synchronizedStatus ?? $changes[$row->id]['status']);
                 if ($status === 'remove') {
                     $row->delete();
-                } elseif ($row->status !== $status) {
+                } elseif ($row->status !== $status || $synchronizedStatus !== null) {
                     $row->update([
                         'status' => $status, 'note' => $data['reason'],
                         'reviewed_by' => $status !== 'pending' ? $request->user()->id : null,
@@ -110,7 +120,9 @@ class StudentRegistrationController extends Controller
                 $candidate = $offering->course_id;
                 PreRegistration::create([
                     'user_id' => $student->id, 'offering_id' => $offering->id, 'session' => $session, 'semester' => $semester,
-                    'credits' => $offering->course->credits, 'status' => 'pending', 'note' => $data['reason'],
+                    'credits' => $offering->course->credits, 'status' => $synchronizedStatus ?? 'pending', 'note' => $data['reason'],
+                    'reviewed_by' => in_array($synchronizedStatus, ['approved', 'rejected'], true) ? $request->user()->id : null,
+                    'reviewed_at' => in_array($synchronizedStatus, ['approved', 'rejected'], true) ? now() : null,
                 ]);
             }
             $credits = $curriculum->totalCommittedCredits($student, $session, $semester);
@@ -141,6 +153,7 @@ class StudentRegistrationController extends Controller
             return [
                 'admin_id' => $request->user()->id, 'student_id' => $student->id,
                 'session' => $session, 'semester' => $semester, 'reason' => $data['reason'], 'before' => $before,
+                'synchronized_course_status' => $synchronizedStatus,
                 'after' => [
                     'registrations' => $remaining->toArray(),
                     'submission' => RegistrationSubmission::forTerm($student, $session, $semester)?->toArray(),

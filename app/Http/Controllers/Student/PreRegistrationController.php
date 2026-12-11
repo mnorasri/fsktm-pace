@@ -82,7 +82,7 @@ class PreRegistrationController extends Controller
         $buildRow = function (?Course $course) use ($offerings, $registrations, $student, $registrationLocked, $submission, $windowOpen, $windowReason, $planApproved, $committed, $requestedCourseIds, $cap, $session, $semester): array {
             $offering = $course ? $offerings->get($course->id) : null;
             $registration = $offering ? $registrations->get($offering->id) : null;
-            $selected = $registration !== null;
+            $selected = $registration !== null && in_array($registration->status, ['pending', 'approved'], true);
             $prerequisites = $course ? $this->curriculum->prerequisiteStanding($student, $course) : [];
 
             $eligible = false;
@@ -156,7 +156,7 @@ class PreRegistrationController extends Controller
             'registrationLocked' => $registrationLocked,
             'windowOpen' => $windowOpen,
             'windowClosedReason' => $windowReason,
-            'registrationCount' => $registrations->count(),
+            'registrationCount' => $registrations->whereIn('status', ['pending', 'approved'])->count(),
             'activeSession' => $session,
             'activeSemester' => $semester,
         ]);
@@ -233,7 +233,7 @@ class PreRegistrationController extends Controller
     public function destroy(PreRegistration $registration): RedirectResponse
     {
         abort_unless($registration->user_id === auth()->id(), 403);
-        abort_unless($registration->status === 'pending', 403, 'Approved registrations cannot be removed.');
+        abort_unless(in_array($registration->status, ['pending', 'rejected'], true), 403, 'Approved registrations cannot be removed.');
 
         /** @var User $student */
         $student = auth()->user();

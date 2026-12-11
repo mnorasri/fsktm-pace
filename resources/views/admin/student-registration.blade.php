@@ -53,7 +53,7 @@
     </x-card>
 
     <form method="POST" action="{{ route('admin.students.registration.update', $student) }}" class="space-y-5"
-        data-confirm="Save these administrative registration changes? Course approvals and submission status may change.">
+        data-confirm="Save these administrative registration changes? Changing the overall registration status also changes all remaining course statuses.">
         @csrf
         @method('PUT')
         <input type="hidden" name="session" value="{{ $activeSession }}">
@@ -72,12 +72,12 @@
                             <option value="{{ $value }}" @selected(($restoreChanges ? old('submission_status', $currentSubmissionStatus) : $currentSubmissionStatus) === $value)>{{ $label }}</option>
                         @endforeach
                     </select>
-                    <span id="registration-status-help" class="mt-1 block text-xs text-slate-500">Not submitted reopens student editing. Submitted sends the registration to PAK for review.</span>
+                    <span id="registration-status-help" class="mt-1 block text-xs text-slate-500">Changing this status also updates all remaining courses, including a course added in this edit.</span>
                 </label>
                 <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                    Approved requires every remaining course below to be Approved.
-                    Rejected allows the student to revise and resubmit; existing course approvals are kept.
-                    New courses are Pending, so choose Submitted or Not submitted when adding to an approved registration.
+                    Approved sets every course to Approved. Rejected sets every course to Rejected.
+                    Submitted and Not submitted set every course to Pending and clear previous course approvals.
+                    Courses marked Remove are deleted. If the overall status is unchanged, the individual course selections below are used.
                 </div>
                 <label class="block md:col-span-2">
                     <span class="label">Reason for changes (required)</span>
@@ -137,7 +137,7 @@
                             </option>
                         @endforeach
                     </select>
-                    <span class="mt-1 block text-xs text-slate-500">Admin correction: all active-term offered courses are available. New courses are Pending. Verify study-plan suitability.</span>
+                    <span class="mt-1 block text-xs text-slate-500">Admin correction: all active-term offered courses are available. New courses follow a changed overall registration status; otherwise they start as Pending. Verify study-plan suitability.</span>
                 </label>
                 <div class="text-xs text-slate-500">
                     <p>Credit limits still apply; reducing an existing overload is allowed.</p>

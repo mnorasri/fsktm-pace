@@ -1,6 +1,6 @@
 {{-- Shared by the page header and the bottom of My Registration. --}}
 @if ($planApproved)
-    @php($requestedCredits = (int) $registrations->sum('credits'))
+    @php($requestedCredits = (int) $registrations->whereIn('status', ['pending', 'approved'])->sum('credits'))
     @if ($submission?->status === 'submitted')
         <div class="flex flex-wrap items-start gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-5">
             <span class="grid size-9 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-600">

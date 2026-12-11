@@ -281,7 +281,7 @@
                     @endif
                     <div class="mt-2 flex items-center justify-between">
                         <span class="text-xs font-semibold text-slate-500">{{ $registration->credits }} credits</span>
-                        @if ($registration->status === 'pending' && ! $registrationLocked && $windowOpen)
+                        @if (in_array($registration->status, ['pending', 'rejected'], true) && ! $registrationLocked && $windowOpen)
                             <form method="POST" action="{{ route('student.pre-registration.destroy', $registration) }}" data-scroll-keep>
                                 @csrf
                                 @method('DELETE')
