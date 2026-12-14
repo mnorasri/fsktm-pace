@@ -80,7 +80,7 @@
          * Modals
          * ---------------------------------------------------------- */
         const modalTriggers = new WeakMap();
-        const focusable = (root) => [...root.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+        const focusable = (root) => [...root.querySelectorAll('a[href], button, input, select, textarea, iframe, [tabindex]')].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
         const openModal = (id) => {
             const modal = document.getElementById(id);
             if (!modal) return;
@@ -93,15 +93,20 @@
 
         const closeModal = (modal) => {
             if (!modal) return;
+            const refreshDirectory = !modal.classList.contains('hidden')
+                && modal.querySelector('[data-registration-frame]')?.hasAttribute('src');
             modal.classList.add('hidden');
             modal.classList.remove('flex');
             syncScrollLock();
             modalTriggers.get(modal)?.focus();
+            if (refreshDirectory) window.location.reload();
         };
 
         document.querySelectorAll('[data-modal-open]').forEach((trigger) => {
             trigger.addEventListener('click', (event) => {
                 event.preventDefault();
+                const frame = document.getElementById(trigger.getAttribute('data-modal-open'))?.querySelector('[data-registration-frame]');
+                if (frame && trigger.dataset.modalUrl) frame.src = trigger.dataset.modalUrl;
                 openModal(trigger.getAttribute('data-modal-open'));
             });
         });
@@ -168,6 +173,16 @@
 
                 const form = modal.querySelector('form');
                 if (form && trigger.dataset.action) form.setAttribute('action', trigger.dataset.action);
+
+                const deleteForm = modal.querySelector('form[data-edit-delete]');
+                if (deleteForm) {
+                    const action = trigger.dataset.deleteAction || '';
+                    deleteForm.setAttribute('action', action);
+                    deleteForm.dataset.confirm = `Delete ${trigger.dataset.fieldName || 'this student'}? This cannot be undone.`;
+                    modal.querySelectorAll(`[form="${deleteForm.id}"]`).forEach((button) => {
+                        button.disabled = !action;
+                    });
+                }
 
                 // data-field-<name> attributes populate the matching form field.
                 Object.entries(trigger.dataset).forEach(([key, value]) => {

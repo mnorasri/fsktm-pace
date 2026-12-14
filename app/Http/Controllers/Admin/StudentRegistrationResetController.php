@@ -25,7 +25,7 @@ class StudentRegistrationResetController extends Controller
             'confirm_reset' => ['required', 'accepted'],
             'session' => ['required', 'string', Rule::in([$session])],
             'semester' => ['required', 'string', Rule::in([$semester])],
-            'return_to' => ['nullable', Rule::in(['dashboard', 'students', 'by-advisor'])],
+            'return_to' => ['nullable', Rule::in(['dashboard', 'students', 'by-advisor', 'registration'])],
             'return_filters' => ['nullable', 'array:search,program_id,advisor_id,page,advisor'],
             'return_filters.search' => ['nullable', 'string', 'max:255'],
             'return_filters.program_id' => ['nullable', 'integer', 'min:1'],
@@ -60,12 +60,19 @@ class StudentRegistrationResetController extends Controller
         $returnRoute = match ($data['return_to'] ?? null) {
             'students' => 'admin.students.index',
             'by-advisor' => 'admin.students.by-advisor',
+            'registration' => 'admin.students.registration.edit',
             default => 'admin.dashboard',
         };
 
         return redirect()->route(
             $returnRoute,
-            $returnRoute !== 'admin.dashboard' ? ($data['return_filters'] ?? []) : ['reset_matric' => $student->student_id],
+            match ($returnRoute) {
+                'admin.students.registration.edit' => [
+                    'student' => $student, ...($request->boolean('embedded') ? ['embedded' => 1] : []),
+                ],
+                'admin.dashboard' => ['reset_matric' => $student->student_id],
+                default => $data['return_filters'] ?? [],
+            },
         )
             ->with('status', $student->name."'s registration for ".$session.' · Semester '.$semester.' was reset ('.$counts['registrations'].' course registration(s) removed). Study plan and other terms were kept.');
     }

@@ -1,6 +1,6 @@
 <x-modal id="reset-registration-{{ $student->id }}" title="Reset registration"
     subtitle="{{ $student->student_id }} · {{ $student->name }}">
-    <form method="POST" action="{{ route('admin.students.reset-registration', $student) }}" class="space-y-4"
+    <form method="POST" action="{{ route('admin.students.reset-registration', ['student' => $student, ...(request()->boolean('embedded') ? ['embedded' => 1] : [])]) }}" class="space-y-4"
         data-confirm="Reset the current-term registration for {{ $student->student_id }}? Approved courses will also be removed. This cannot be undone.">
         @csrf
         @method('DELETE')

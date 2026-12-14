@@ -200,7 +200,9 @@
                                         <x-icon name="check" class="size-3.5" /> Save
                                     </button>
                                     @if (auth()->user()->isAdmin())
-                                        <a href="{{ route('admin.students.registration.edit', $student) }}" class="btn-subtle btn-sm">
+                                        <a href="{{ route('admin.students.registration.edit', $student) }}" class="btn-subtle btn-sm"
+                                            data-modal-open="student-registration-modal"
+                                            data-modal-url="{{ route('admin.students.registration.edit', ['student' => $student, 'embedded' => 1]) }}">
                                             <x-icon name="clipboard" class="size-3.5" /> View/Edit Registration
                                         </a>
                                         <button type="button" data-modal-open="reset-registration-{{ $student->id }}" class="btn-danger btn-sm">
@@ -248,3 +250,8 @@
         </x-modal>
     @endif
 @endsection
+@if (auth()->user()->isAdmin())
+    @push('modals')
+        @include('admin.partials.student-registration-modal')
+    @endpush
+@endif

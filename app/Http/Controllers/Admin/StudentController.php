@@ -31,9 +31,16 @@ class StudentController extends Controller
 
     public function index(Request $request): View
     {
+        $session = Setting::get('active_session', '2025/2026');
+        $semester = Setting::get('active_semester', '1');
         $students = User::query()
             ->where('role', User::ROLE_STUDENT)
             ->with(['department', 'program', 'plan', 'advisor'])
+            ->when($request->user()->isAdmin(), fn ($query) => $query
+                ->with(['registrationSubmissions' => fn ($q) => $q->where('session', $session)->where('semester', $semester)])
+                ->withSum(['preRegistrations as registered_credits' => fn ($q) => $q
+                    ->where('session', $session)->where('semester', $semester)
+                    ->whereIn('status', ['pending', 'approved'])], 'credits'))
             ->when($request->filled('program_id'), fn ($q) => $q->where('program_id', $request->integer('program_id')))
             ->when($request->filled('advisor_id'), fn ($q) => $q->where('advisor_id', $request->input('advisor_id')))
             ->when($request->filled('search'), function ($q) use ($request) {
@@ -53,8 +60,8 @@ class StudentController extends Controller
         return view('admin.students', [
             'studentRoutePrefix' => $request->routeIs('advisor.students.*') ? 'advisor.students.' : 'admin.students.',
             'students' => $students,
-            'activeSession' => Setting::get('active_session', '2025/2026'),
-            'activeSemester' => Setting::get('active_semester', '1'),
+            'activeSession' => $session,
+            'activeSemester' => $semester,
             'programs' => Program::with('plans')->orderBy('code')->get(),
             'plans' => CoursePlan::orderBy('code')->get(),
             'advisors' => User::where('role', User::ROLE_ADVISOR)->whereNotNull('staff_id')->orderBy('name')->get(),

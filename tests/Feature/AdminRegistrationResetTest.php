@@ -78,7 +78,7 @@ test('an administrator can find a student by matric without changing registratio
         ->assertDontSee('Reset current-term registration');
 });
 
-test('the manage students reset button targets one student and returns to the filtered directory', function () {
+test('reset controls are moved from manage students to student registration and return to that student', function () {
     [$admin, $student, , $offering, $registration, $submission] = registrationResetContext();
     $other = User::factory()->create(['role' => 'student']);
     $otherRegistration = PreRegistration::create([
@@ -87,21 +87,28 @@ test('the manage students reset button targets one student and returns to the fi
     ]);
     $filters = ['search' => $student->student_id, 'page' => 1];
     $this->actingAs($admin)->get(route('admin.students.index', $filters))->assertOk()
+        ->assertDontSee('data-modal-open="reset-registration-', false)
+        ->assertDontSee('Reset password')
+        ->assertDontSee('name="confirm_reset"', false)
+        ->assertSee(route('admin.students.registration.edit', $student), false);
+    $this->get(route('admin.students.registration.edit', $student))->assertOk()
         ->assertSee('data-modal-open="reset-registration-'.$student->id.'"', false)
         ->assertSee(route('admin.students.reset-registration', $student), false)
-        ->assertSee('name="return_filters[search]" value="'.$student->student_id.'"', false)
+        ->assertSee('name="return_to" value="registration"', false)
         ->assertSee('name="confirm_reset"', false)
         ->assertDontSee('data-modal-open="reset-registration-'.$other->id.'"', false);
     expect($registration->fresh())->not->toBeNull();
 
     $this->delete(route('admin.students.reset-registration', $student), [
         'confirm_reset' => '1', 'session' => '20262027', 'semester' => '2',
-        'return_to' => 'students', 'return_filters' => $filters,
-    ])->assertRedirect(route('admin.students.index', $filters))->assertSessionHasNoErrors();
+        'return_to' => 'registration',
+    ])->assertRedirect(route('admin.students.registration.edit', $student))->assertSessionHasNoErrors();
 
     expect($registration->fresh())->toBeNull();
     expect($submission->fresh())->toBeNull();
     expect($otherRegistration->fresh())->not->toBeNull();
+    $this->get(route('admin.students.registration.edit', $student))->assertOk()
+        ->assertDontSee('data-modal-open="reset-registration-', false);
 });
 
 test('the shared HoD student directory does not expose admin-only registration reset controls', function () {

@@ -43,6 +43,9 @@
     </form>
 
     <x-card pad>
+        @if (auth()->user()->isAdmin())
+            <p class="mb-4 text-xs text-slate-500">Registration status and credits: {{ $activeSession }} · Semester {{ $activeSemester }}. Registered credits include Pending + Approved courses only.</p>
+        @endif
         <div class="-mx-6 overflow-x-auto">
             <table class="data-table">
                 <thead>
@@ -52,6 +55,10 @@
                         <th>Programme / Plan</th>
                         <th>PAK Advisor</th>
                         <th>Plan Status</th>
+                        @if (auth()->user()->isAdmin())
+                            <th>Registration Status</th>
+                            <th class="text-right">Registered Credits</th>
+                        @endif
                         <th class="text-right">Actions</th>
                     </tr>
                 </thead>
@@ -80,6 +87,15 @@
                                 @endphp
                                 <x-badge :tone="$tone">{{ ucfirst($student->plan_status) }}</x-badge>
                             </td>
+                            @if (auth()->user()->isAdmin())
+                                @php
+                                    $registrationStatus = $student->registrationSubmissions->first()?->status ?? 'draft';
+                                    $registrationLabel = ['draft' => 'Not submitted', 'submitted' => 'Submitted', 'approved' => 'Approved', 'rejected' => 'Rejected', 'returned' => 'Returned'][$registrationStatus] ?? ucfirst($registrationStatus);
+                                    $registrationTone = ['submitted' => 'sky', 'approved' => 'emerald', 'rejected' => 'rose', 'returned' => 'amber'][$registrationStatus] ?? 'slate';
+                                @endphp
+                                <td><x-badge :tone="$registrationTone">{{ $registrationLabel }}</x-badge></td>
+                                <td class="text-right font-semibold tabular-nums text-slate-700">{{ (int) $student->registered_credits }}</td>
+                            @endif
                             <td>
                                 <div class="flex flex-wrap items-center justify-end gap-1.5">
                                     <button type="button" class="btn-ghost btn-sm"
@@ -93,46 +109,34 @@
                                         data-field-plan_id="{{ $student->plan_id }}"
                                         data-field-advisor_id="{{ $student->advisor_id }}"
                                         data-field-phone="{{ $student->phone }}"
-                                        data-field-status="{{ $student->status }}">
+                                        data-field-status="{{ $student->status }}"
+                                        data-delete-action="{{ route($studentRoutePrefix.'destroy', $student) }}">
                                         <x-icon name="cog" class="size-3.5" /> Edit
                                     </button>
-                                    <form method="POST" action="{{ route($studentRoutePrefix.'reset-password', $student) }}" data-confirm="Reset password for {{ $student->name }}?">
-                                        @csrf
-                                        <button class="btn-subtle btn-sm"><x-icon name="lock" class="size-3.5" /> Reset password</button>
-                                    </form>
+                                    @unless (auth()->user()->isAdmin())
+                                        <form method="POST" action="{{ route($studentRoutePrefix.'reset-password', $student) }}" data-confirm="Reset password for {{ $student->name }}?">
+                                            @csrf
+                                            <button class="btn-subtle btn-sm"><x-icon name="lock" class="size-3.5" /> Reset password</button>
+                                        </form>
+                                    @endunless
                                     @if (auth()->user()->isAdmin())
-                                        <a href="{{ route('admin.students.registration.edit', $student) }}" class="btn-subtle btn-sm">
+                                        <a href="{{ route('admin.students.registration.edit', $student) }}" class="btn-subtle btn-sm"
+                                            data-modal-open="student-registration-modal"
+                                            data-modal-url="{{ route('admin.students.registration.edit', ['student' => $student, 'embedded' => 1]) }}">
                                             <x-icon name="clipboard" class="size-3.5" /> View / Edit Registration
                                         </a>
-                                        <button type="button" data-modal-open="reset-registration-{{ $student->id }}" class="btn-danger btn-sm">
-                                            <x-icon name="arrow-path" class="size-3.5" /> Reset Registration
-                                        </button>
                                     @endif
-                                    <form method="POST" action="{{ route($studentRoutePrefix.'destroy', $student) }}" data-confirm="Remove {{ $student->name }}?">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button class="btn-danger btn-sm"><x-icon name="x" class="size-3.5" /></button>
-                                    </form>
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="py-8 text-center text-sm text-slate-400">No students found.</td></tr>
+                        <tr><td colspan="{{ auth()->user()->isAdmin() ? 8 : 6 }}" class="py-8 text-center text-sm text-slate-400">No students found.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
         <div class="mt-4">{{ $students->links() }}</div>
     </x-card>
-
-    @if (auth()->user()->isAdmin())
-        @foreach ($students as $student)
-            @include('admin.partials.registration-reset-modal', [
-                'resetReturnTo' => 'students',
-                'resetFilters' => request()->only(['search', 'program_id', 'advisor_id', 'page']),
-            ])
-        @endforeach
-    @endif
 
     @php
         $studentForm = function (bool $showStatus = false) use ($programs, $plans, $advisors) {
@@ -144,6 +148,10 @@
             ])->render();
         };
     @endphp
+
+    @if (auth()->user()->isAdmin())
+        @include('admin.partials.student-registration-modal')
+    @endif
 
     {{-- Add --}}
     <x-modal id="add-student" title="New student" size="lg">
@@ -164,9 +172,14 @@
             @method('PUT')
             {!! $studentForm(true) !!}
             <div class="mt-5 flex items-center justify-end gap-2">
+                <button type="submit" form="delete-student-form" disabled class="btn-danger mr-auto"><x-icon name="x" class="size-4" /> Delete student</button>
                 <button type="button" data-modal-close class="btn-ghost">Cancel</button>
                 <button type="submit" class="btn-primary"><x-icon name="check" class="size-4" /> Save changes</button>
             </div>
+        </form>
+        <form method="POST" id="delete-student-form" data-edit-delete action="" data-confirm="Delete this student? This cannot be undone.">
+            @csrf
+            @method('DELETE')
         </form>
     </x-modal>
 

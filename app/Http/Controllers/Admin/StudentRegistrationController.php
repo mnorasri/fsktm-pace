@@ -157,7 +157,9 @@ class StudentRegistrationController extends Controller
         }, 3);
         Log::notice('Student registration edited by administrator.', $audit);
 
-        return redirect()->route('admin.students.registration.edit', $student)->with('status', 'Student registration updated.');
+        return redirect()->route('admin.students.registration.edit', [
+            'student' => $student, ...($request->boolean('embedded') ? ['embedded' => 1] : []),
+        ])->with('status', 'Student registration updated.');
     }
 
     public function rejectRequest(Request $request, User $student, CourseOfferingRequest $courseRequest): RedirectResponse
@@ -193,7 +195,9 @@ class StudentRegistrationController extends Controller
             'session' => $session, 'semester' => $semester, 'previous_status' => $previousStatus, 'reason' => $data['note'],
         ]);
 
-        return redirect()->route('admin.students.registration.edit', $student)
+        return redirect()->route('admin.students.registration.edit', [
+            'student' => $student, ...($request->boolean('embedded') ? ['embedded' => 1] : []),
+        ])
             ->with('status', 'Course request rejected. Existing registrations were not changed.');
     }
 

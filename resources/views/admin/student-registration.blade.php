@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends(request()->boolean('embedded') ? 'layouts.embedded' : 'layouts.app')
 @section('title', 'Edit Student Registration')
 @section('content')
     @php
@@ -11,7 +11,14 @@
     <x-page-header title="Student Registration"
         subtitle="{{ $student->student_id }} · {{ $student->name }} · {{ $activeSession }} · Semester {{ $activeSemester }}">
         <x-slot:actions>
-            <a href="{{ route('admin.students.index', ['search' => $student->student_id]) }}" class="btn-ghost">Back to students</a>
+            @if ($registrations->isNotEmpty() || $submission)
+                <button type="button" data-modal-open="reset-registration-{{ $student->id }}" class="btn-danger">
+                    <x-icon name="arrow-path" class="size-4" /> Reset Registration
+                </button>
+            @endif
+            @unless (request()->boolean('embedded'))
+                <a href="{{ route('admin.students.index', ['search' => $student->student_id]) }}" class="btn-ghost">Back to students</a>
+            @endunless
         </x-slot:actions>
     </x-page-header>
 
@@ -52,7 +59,7 @@
         </div>
     </x-card>
 
-    <form method="POST" action="{{ route('admin.students.registration.update', $student) }}" class="space-y-5"
+    <form method="POST" action="{{ route('admin.students.registration.update', ['student' => $student, ...(request()->boolean('embedded') ? ['embedded' => 1] : [])]) }}" class="space-y-5"
         data-confirm="Save these administrative registration changes? Changing the overall registration status also changes all remaining course statuses.">
         @csrf
         @method('PUT')
@@ -151,4 +158,10 @@
         </x-card>
     </form>
     @include('admin.partials.student-course-requests')
+    @if ($registrations->isNotEmpty() || $submission)
+        @include('admin.partials.registration-reset-modal', [
+            'resetReturnTo' => 'registration',
+            'resetFilters' => [],
+        ])
+    @endif
 @endsection

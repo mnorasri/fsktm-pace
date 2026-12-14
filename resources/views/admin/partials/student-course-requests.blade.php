@@ -65,7 +65,7 @@
                         </td>
                         <td class="min-w-64 align-top">
                             @if (in_array($courseRequest->status, ['pending_advisor', 'pending_hod'], true))
-                                <form method="POST" action="{{ route('admin.students.registration.requests.reject', [$student, $courseRequest]) }}" class="space-y-2"
+                                <form method="POST" action="{{ route('admin.students.registration.requests.reject', ['student' => $student, 'courseRequest' => $courseRequest, ...(request()->boolean('embedded') ? ['embedded' => 1] : [])]) }}" class="space-y-2"
                                     data-confirm="Reject {{ $courseRequest->course->code }} for {{ $student->student_id }}? Existing course registrations will not be removed.">
                                     @csrf
                                     <input type="hidden" name="session" value="{{ $activeSession }}">

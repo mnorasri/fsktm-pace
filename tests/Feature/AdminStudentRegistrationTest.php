@@ -340,6 +340,87 @@ function adminRegistrationPayload(User $admin, User $student, PreRegistration $r
     ];
 }
 
+test('admin student directory shows current term registration status and pending plus approved credits only', function () {
+    [$admin, $student, $registration, $course] = adminRegistrationFixture();
+    RegistrationSubmission::create([
+        'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'approved',
+    ]);
+    foreach ([['20262027', '2', 'approved', 2], ['20262027', '2', 'rejected', 4], ['20262027', '1', 'approved', 7], ['20252026', '2', 'approved', 8]] as [$session, $semester, $status, $credits]) {
+        $offering = Offering::create(['course_id' => $course->id, 'session' => $session, 'semester' => $semester]);
+        PreRegistration::create([
+            'user_id' => $student->id, 'offering_id' => $offering->id,
+            'session' => $session, 'semester' => $semester, 'status' => $status, 'credits' => $credits,
+        ]);
+    }
+    $notSubmitted = User::factory()->create(['role' => 'student']);
+    RegistrationSubmission::create([
+        'user_id' => $notSubmitted->id, 'session' => '20262027', 'semester' => '1', 'status' => 'approved',
+    ]);
+
+    $this->actingAs($admin)->get(route('admin.students.index'))->assertOk()
+        ->assertSee('Registration Status')->assertSee('Registered Credits')->assertSee('Not submitted')
+        ->assertDontSee('Reset password')->assertDontSee('Reset Registration')
+        ->assertViewHas('students', function ($students) use ($student, $notSubmitted) {
+            $registered = $students->firstWhere('id', $student->id);
+            $empty = $students->firstWhere('id', $notSubmitted->id);
+
+            return (int) $registered->registered_credits === 5
+                && $registered->registrationSubmissions->sole()->status === 'approved'
+                && (int) $empty->registered_credits === 0
+                && $empty->registrationSubmissions->isEmpty();
+        });
+});
+
+test('registration opens in an embedded modal and saves reviews and resets without leaving it', function () {
+    [$admin, $student, $registration, $course] = adminRegistrationFixture();
+    $record = CourseOfferingRequest::create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'session' => '20262027',
+        'semester' => '2', 'status' => 'pending_advisor', 'reason' => 'Review this request',
+    ]);
+    $embeddedUrl = route('admin.students.registration.edit', ['student' => $student, 'embedded' => 1]);
+    $this->actingAs($admin)->get(route('admin.students.index'))->assertOk()
+        ->assertSee('data-modal-open="student-registration-modal"', false)
+        ->assertSee('data-modal-url="'.$embeddedUrl.'"', false)
+        ->assertSee('data-registration-frame', false);
+    $this->get($embeddedUrl)->assertOk()
+        ->assertSee('Credit summary')->assertSee('Reset Registration')->assertSee('Request Course')
+        ->assertDontSee('id="app-sidebar"', false)->assertDontSee('Back to students')
+        ->assertSee(route('admin.students.registration.update', ['student' => $student, 'embedded' => 1]), false);
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+
+    $this->put(route('admin.students.registration.update', ['student' => $student, 'embedded' => 1]), $payload)
+        ->assertRedirect($embeddedUrl)->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('registration_submissions', [
+        'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'submitted',
+    ]);
+    $this->post(route('admin.students.registration.requests.reject', [
+        'student' => $student, 'courseRequest' => $record, 'embedded' => 1,
+    ]), ['session' => '20262027', 'semester' => '2', 'note' => 'Already registered'])
+        ->assertRedirect($embeddedUrl)->assertSessionHasNoErrors();
+    expect($record->fresh()->status)->toBe('rejected');
+    $this->delete(route('admin.students.reset-registration', ['student' => $student, 'embedded' => 1]), [
+        'session' => '20262027', 'semester' => '2', 'confirm_reset' => '1', 'return_to' => 'registration',
+    ])->assertRedirect($embeddedUrl)->assertSessionHasNoErrors();
+    $this->assertModelMissing($registration);
+});
+
+test('student deletion is available in the edit modal instead of the directory table', function () {
+    [$admin, $student] = adminRegistrationFixture();
+    $other = User::factory()->create(['role' => 'student']);
+
+    $response = $this->actingAs($admin)->get(route('admin.students.index'))->assertOk()
+        ->assertSee('data-delete-action="'.route('admin.students.destroy', $student).'"', false)
+        ->assertSee('data-delete-action="'.route('admin.students.destroy', $other).'"', false)
+        ->assertSee('form="delete-student-form"', false)
+        ->assertSee('id="delete-student-form" data-edit-delete', false)
+        ->assertSee('Delete student');
+
+    $table = explode('</table>', explode('<table', $response->getContent(), 2)[1], 2)[0];
+    expect($table)->not->toContain('Delete student', 'name="_method" value="DELETE"');
+    $this->assertModelExists($student);
+    $this->assertModelExists($other);
+});
+
 test('admins can view student registrations through the directory and approve selected courses with an audit trail', function () {
     [$admin, $student, $registration] = adminRegistrationFixture();
     $payload = adminRegistrationPayload($admin, $student, $registration);
