@@ -97,8 +97,34 @@
         </x-slot:actions>
     </x-page-header>
 
+    <x-card pad title="Maintenance Mode" subtitle="Temporarily pause access for students, advisors and heads of department" icon="cog" tone="amber">
+        <form method="POST" action="{{ route('admin.configs.maintenance') }}" class="space-y-4"
+            onsubmit="return confirm('Apply this maintenance mode setting? Enabling it blocks all users except system administrators.');">
+            @csrf
+            @method('PUT')
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <x-badge :tone="$maintenanceEnabled ? 'amber' : 'emerald'" dot>{{ $maintenanceEnabled ? 'Maintenance ON' : 'Maintenance OFF' }}</x-badge>
+                    <p class="mt-3 text-sm text-slate-600">Users will see “Sorry! FSKTM PACE Under Maintenance. We will be back online shortly.” System administrators retain access.</p>
+                </div>
+                <label class="block">
+                    <span class="label">System availability</span>
+                    <select name="maintenance_enabled" class="select" required>
+                        <option value="0" @selected((string) old('maintenance_enabled', $maintenanceEnabled ? '1' : '0') === '0')>OFF — Available to all users</option>
+                        <option value="1" @selected((string) old('maintenance_enabled', $maintenanceEnabled ? '1' : '0') === '1')>ON — System Admin only</option>
+                    </select>
+                    @error('maintenance_enabled')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
+                </label>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <p class="text-xs text-slate-500">Admin recovery access: <a href="{{ route('admin.login') }}" class="font-semibold text-brand-700 underline">System Admin sign in</a>.</p>
+                <button class="btn-primary"><x-icon name="check" class="size-4" /> Save maintenance mode</button>
+            </div>
+        </form>
+    </x-card>
+
     {{-- Active academic term --}}
-    <x-card pad title="Active Academic Term" subtitle="Sets the globally active session and semester across all portals" tone="brand" icon="calendar">
+    <x-card class="mt-6" pad title="Active Academic Term" subtitle="Sets the globally active session and semester across all portals" tone="brand" icon="calendar">
         <form method="POST" action="{{ route('admin.configs.settings') }}" class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             @csrf
             @method('PUT')

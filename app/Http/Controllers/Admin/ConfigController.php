@@ -93,6 +93,7 @@ class ConfigController extends Controller
     public function index(): View
     {
         return view('admin.configs', [
+            'maintenanceEnabled' => Setting::get('maintenance_enabled', '0') === '1',
             'appVersion' => Setting::get('app_version', config('app.version')),
             'activeSession' => Setting::get('active_session', '2025/2026'),
             'activeSemester' => Setting::get('active_semester', '1'),
@@ -134,6 +135,26 @@ class ConfigController extends Controller
         ]);
 
         return back()->with('status', 'Application version updated to v'.$data['app_version'].'.');
+    }
+
+    public function updateMaintenance(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'maintenance_enabled' => ['required', 'boolean'],
+        ]);
+
+        $enabled = (bool) $data['maintenance_enabled'];
+        $previous = Setting::get('maintenance_enabled', '0') === '1';
+        Setting::put('maintenance_enabled', $enabled ? '1' : '0');
+        Log::notice('System maintenance mode updated by administrator.', [
+            'admin_id' => $request->user()->id,
+            'previous_enabled' => $previous,
+            'enabled' => $enabled,
+        ]);
+
+        return back()->with('status', $enabled
+            ? 'Maintenance mode enabled. Only system administrators can access the portal.'
+            : 'Maintenance mode disabled. The portal is available to all users.');
     }
 
     /**

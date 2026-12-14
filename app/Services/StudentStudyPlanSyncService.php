@@ -2,7 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\CourseOfferingRequest;
+use App\Models\RegistrationSubmission;
+use App\Models\Setting;
 use App\Models\User;
+use App\Support\StudyPlanRows;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -19,8 +23,8 @@ class StudentStudyPlanSyncService
     }
 
     /**
-     * Replace the active planning copy, not registration or request history.
-     * The complete old copy is archived before any rows are replaced.
+     * Replace the planning copy and remove out-of-plan active-term registrations.
+     * Archive every affected record first; historical terms remain untouched.
      */
     public function synchronize(User $student, bool $force = false): ?array
     {
@@ -35,8 +39,30 @@ class StudentStudyPlanSyncService
             }
             $entries = $locked->studyPlanEntries()->orderBy('id')->lockForUpdate()->get();
             $locked->load('plan.program');
+            $session = Setting::get('active_session');
+            $semester = Setting::get('active_semester');
+            $registrations = collect();
+            $requests = collect();
+            $submission = null;
+            if ($locked->plan && $session && $semester) {
+                $courseIds = app(StudyPlanRows::class)->for($locked->plan)
+                    ->pluck('course')->filter(fn ($course) => $course && ! $course->isElectiveOption())
+                    ->pluck('id')->unique()->values()->all();
+                $registrations = $locked->preRegistrations()
+                    ->where('session', $session)->where('semester', $semester)
+                    ->whereHas('offering', fn ($query) => $query->whereNotIn('course_id', $courseIds))
+                    ->orderBy('id')->lockForUpdate()->get();
+                $requests = CourseOfferingRequest::where('user_id', $locked->id)
+                    ->where('session', $session)->where('semester', $semester)
+                    ->whereNotIn('course_id', $courseIds)
+                    ->whereIn('status', [CourseOfferingRequest::PENDING_ADVISOR, CourseOfferingRequest::PENDING_HOD, CourseOfferingRequest::APPROVED])
+                    ->orderBy('id')->lockForUpdate()->get();
+                $submission = RegistrationSubmission::where('user_id', $locked->id)
+                    ->where('session', $session)->where('semester', $semester)
+                    ->lockForUpdate()->first();
+            }
             $backup = null;
-            if ($entries->isNotEmpty()) {
+            if ($entries->isNotEmpty() || $registrations->isNotEmpty() || $requests->isNotEmpty()) {
                 $backup = 'study-plan-backups/'.now()->format('Ymd-His').'-'.Str::uuid().'.json';
                 $json = json_encode([
                     'created_at' => now()->toIso8601String(), 'student_id' => $locked->id,
@@ -44,12 +70,32 @@ class StudentStudyPlanSyncService
                     'previous_plan_ids' => $entries->pluck('course_plan_id')->unique()->values()->all(),
                     'previous_review' => $locked->only(['plan_status', 'plan_submitted_at', 'plan_reviewed_by', 'plan_review_note']),
                     'entries' => $entries->map(fn ($entry) => $entry->getAttributes())->all(),
+                    'active_term' => ['session' => $session, 'semester' => $semester],
+                    'removed_registrations' => $registrations->map(fn ($row) => $row->getAttributes())->all(),
+                    'closed_requests' => $requests->map(fn ($row) => $row->getAttributes())->all(),
+                    'previous_submission' => $submission?->getAttributes(),
                 ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
                 $disk = Storage::disk('local');
                 if (! $disk->put($backup, $json) || ! hash_equals(hash('sha256', $json), hash('sha256', $disk->get($backup)))) {
                     throw new RuntimeException('The old study plan could not be backed up. No plan entries were replaced.');
                 }
                 $disk->setVisibility($backup, 'private');
+            }
+
+            foreach ($registrations as $registration) {
+                $registration->delete();
+            }
+            foreach ($requests as $request) {
+                $request->update([
+                    'status' => CourseOfferingRequest::REJECTED,
+                    'admin_rejected_by' => null,
+                    'admin_rejected_at' => now(),
+                    'admin_rejection_note' => 'Automatically closed after study plan reassignment: course is not in the new curriculum ('.$locked->plan->code.').',
+                ]);
+            }
+            if ($registrations->isNotEmpty() && $submission
+                && ! $locked->preRegistrations()->where('session', $session)->where('semester', $semester)->exists()) {
+                $submission->delete();
             }
 
             $locked->studyPlanEntries()->delete();
@@ -90,6 +136,8 @@ class StudentStudyPlanSyncService
                 'previous_plan_ids' => $entries->pluck('course_plan_id')->unique()->values()->all(),
                 'old_entries' => $entries->count(), 'new_entries' => $newEntries->count(),
                 'backup' => $backup,
+                'removed_registration_ids' => $registrations->pluck('id')->all(),
+                'closed_request_ids' => $requests->pluck('id')->all(),
             ];
         });
         if ($report !== null) {

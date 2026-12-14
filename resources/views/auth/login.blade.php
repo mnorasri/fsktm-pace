@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Sign in · {{ config('app.name') }}</title>
+        <title>{{ request()->routeIs('admin.login') ? 'System Admin sign in' : 'Sign in' }} · {{ config('app.name') }}</title>
         @fonts
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
@@ -75,7 +75,7 @@
                     </div>
 
                     <div class="card card-pad">
-                        <h2 class="text-2xl font-bold tracking-tight text-slate-900">Sign in</h2>
+                        <h2 class="text-2xl font-bold tracking-tight text-slate-900">{{ request()->routeIs('admin.login') ? 'System Admin sign in' : 'Sign in' }}</h2>
                         <p class="mt-1 text-sm text-slate-500">Use your FSKTM PACE account to continue.</p>
 
                         @if ($errors->any())
@@ -85,7 +85,7 @@
                             </div>
                         @endif
 
-                        <form method="POST" action="{{ route('login.store') }}" class="mt-6 space-y-4">
+                        <form method="POST" action="{{ route(request()->routeIs('admin.login') ? 'admin.login.store' : 'login.store') }}" class="mt-6 space-y-4">
                             @csrf
 
                             <label class="block">

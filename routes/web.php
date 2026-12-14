@@ -40,6 +40,8 @@ Route::get('/', function () {
 // Authentication (unified login for all three roles)
 // -------------------------------------------------------------------
 Route::middleware('guest')->group(function () {
+    Route::get('/admin/login', [LoginController::class, 'show'])->name('admin.login');
+    Route::post('/admin/login', [LoginController::class, 'store'])->middleware('throttle:5,1')->name('admin.login.store');
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 });
@@ -73,6 +75,7 @@ Route::middleware(['auth', 'password.changed', 'role:admin'])->prefix('admin')->
     Route::get('/configs', [ConfigController::class, 'index'])->name('configs.index');
     Route::put('/configs/settings', [ConfigController::class, 'settings'])->name('configs.settings');
     Route::put('/configs/version', [ConfigController::class, 'updateVersion'])->name('configs.version');
+    Route::put('/configs/maintenance', [ConfigController::class, 'updateMaintenance'])->name('configs.maintenance');
     Route::put('/configs/schedule', [ConfigController::class, 'schedule'])->name('configs.schedule');
     Route::post('/configs/{type}', [ConfigController::class, 'store'])->name('configs.store');
     Route::put('/configs/{type}/{id}', [ConfigController::class, 'update'])->name('configs.update');
