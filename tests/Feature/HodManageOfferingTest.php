@@ -168,6 +168,16 @@ test('PAK summary counts every assigned student once by current-term submission 
     foreach ([[], ['search' => 'No matching courses', 'group' => 'NONE']] as $filters) {
         $this->actingAs($hod)->get(route('advisor.pre-registration.status', $filters))->assertOk()
             ->assertSee('Total Students')->assertSee('Pending')->assertSee('Submitted')->assertSee('Rejected')->assertSee('Approved')
+            ->assertSee('Overall Pre-Registration Status')->assertSee('Refresh status')
+            ->assertSee('12.5% approved')
+            ->assertSee('50.0%')->assertSee('25.0%')
+            ->assertSee('33.3%')->assertSee('16.7%')
+            ->assertSee('(4 students)')->assertSee('(2 students)')
+            ->assertDontSee('(100.0%)')
+            ->assertViewHas('overallStats', [
+                'students' => 8, 'pending' => 4, 'submitted' => 1, 'rejected' => 2, 'approved' => 1,
+            ])
+            ->assertViewHas('approvalPercentage', 12.5)
             ->assertViewHas('totalsByAdvisor', function ($rows) use ($advisor, $otherAdvisor) {
                 $pak = $rows->first(fn ($row) => $row['advisor']?->id === $advisor->id);
                 $other = $rows->first(fn ($row) => $row['advisor']?->id === $otherAdvisor->id);
@@ -185,6 +195,11 @@ test('the pre-registration status page is available to admins and HoDs with an e
     $user = User::factory()->create(['role' => $role, 'is_hod' => $isHod]);
     $this->actingAs($user)->get(route('advisor.pre-registration.status'))->assertOk()
         ->assertSee('Pre-Registration Status')->assertSee('No students yet')
+        ->assertSee('0.0% approved')
+        ->assertSee('(0 students)')
+        ->assertViewHas('overallStats', [
+            'students' => 0, 'pending' => 0, 'submitted' => 0, 'rejected' => 0, 'approved' => 0,
+        ])
         ->assertSee(route('advisor.offering.manage'), false);
 })->with([['admin', false], ['advisor', true]]);
 
@@ -195,6 +210,34 @@ test('the pre-registration status page denies students and ordinary advisors', f
 
 test('the pre-registration status page requires authentication', function () {
     $this->get(route('advisor.pre-registration.status'))->assertRedirect(route('login'));
+});
+
+test('refreshing the overall dashboard reflects the latest active term submissions', function () {
+    $this->freezeTime();
+    Setting::put('active_session', '20262027');
+    Setting::put('active_semester', '2');
+    $admin = User::factory()->create(['role' => 'admin']);
+    $student = User::factory()->create(['role' => 'student', 'advisor_id' => null]);
+    $this->actingAs($admin)->get(route('advisor.pre-registration.status'))->assertOk()
+        ->assertViewHas('overallStats', [
+            'students' => 1, 'pending' => 1, 'submitted' => 0, 'rejected' => 0, 'approved' => 0,
+        ]);
+    RegistrationSubmission::create([
+        'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'approved',
+    ]);
+
+    $this->get(route('advisor.pre-registration.status'))->assertOk()
+        ->assertViewHas('overallStats', [
+            'students' => 1, 'pending' => 0, 'submitted' => 0, 'rejected' => 0, 'approved' => 1,
+        ])
+        ->assertSee('100.0% approved')
+        ->assertSee(now()->format('d/m/Y H:i:s T'));
+
+    Setting::put('active_semester', '1');
+    $this->get(route('advisor.pre-registration.status'))->assertOk()
+        ->assertViewHas('overallStats', [
+            'students' => 1, 'pending' => 1, 'submitted' => 0, 'rejected' => 0, 'approved' => 0,
+        ]);
 });
 
 test('a PAK group is given a section from 01 to 10', function () {

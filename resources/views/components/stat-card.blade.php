@@ -1,4 +1,4 @@
-@props(['label' => '', 'value' => '', 'hint' => null, 'tone' => 'brand', 'icon' => 'sparkles'])
+@props(['label' => '', 'value' => '', 'hint' => null, 'tone' => 'brand', 'icon' => 'sparkles', 'percentage' => null])
 
 @php
     $tones = [
@@ -16,7 +16,14 @@
     <div class="flex flex-col-reverse items-start justify-between gap-3 sm:flex-row">
         <div>
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $label }}</p>
-            <p class="mt-1.5 text-3xl font-bold tracking-tight text-slate-800">{{ $value }}</p>
+            <p class="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-3xl font-bold tracking-tight text-slate-800">
+                @if ($percentage !== null)
+                    {{ $percentage }}%
+                    <span class="text-sm font-semibold tracking-normal text-slate-500">({{ $value }} students)</span>
+                @else
+                    {{ $value }}
+                @endif
+            </p>
         </div>
         <span class="grid size-11 shrink-0 place-items-center rounded-2xl {{ $chip }}">
             <x-icon :name="$icon" class="size-5" />

@@ -258,8 +258,17 @@ class HodOfferingController extends Controller
             ->sortByDesc('students')
             ->values();
 
+        $overallStats = collect(['students', 'pending', 'submitted', 'rejected', 'approved'])
+            ->mapWithKeys(fn (string $key) => [$key => (int) $totalsByAdvisor->sum($key)])
+            ->all();
+
         return view('advisor.hod.pre-registration-status', [
             'totalsByAdvisor' => $totalsByAdvisor,
+            'overallStats' => $overallStats,
+            'approvalPercentage' => $overallStats['students'] > 0
+                ? round($overallStats['approved'] / $overallStats['students'] * 100, 1)
+                : 0,
+            'updatedAt' => now(),
             'activeSession' => $session,
             'activeSemester' => $semester,
         ]);
