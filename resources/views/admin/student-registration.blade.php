@@ -140,7 +140,7 @@
                     <span class="mt-1 block text-xs text-slate-500">Admin correction: all active-term offered courses are available. New courses follow a changed overall registration status; otherwise they start as Pending. Verify study-plan suitability.</span>
                 </label>
                 <div class="text-xs text-slate-500">
-                    <p>Credit limits still apply; reducing an existing overload is allowed.</p>
+                    <p>System Admin corrections may exceed the term credit limit without an Extra Credit request. Review the credit summary before saving; a reason is required and changes are audited.</p>
                     <span class="mt-1 block text-xs text-slate-500">Removing a course does not cancel its course request. An approved request may register the course again when synchronized.</span>
                 </div>
             </div>

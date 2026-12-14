@@ -51,7 +51,7 @@ class StudentRegistrationController extends Controller
         ]);
     }
 
-    public function update(Request $request, User $student, CurriculumService $curriculum): RedirectResponse
+    public function update(Request $request, User $student): RedirectResponse
     {
         abort_unless($student->role === User::ROLE_STUDENT, 404);
         [$session, $semester] = $this->term();
@@ -68,7 +68,7 @@ class StudentRegistrationController extends Controller
             'submission_status' => ['required', Rule::in(['draft', 'submitted', 'approved', 'rejected'])],
         ]);
 
-        $audit = DB::transaction(function () use ($request, $student, $curriculum, $session, $semester, $data) {
+        $audit = DB::transaction(function () use ($request, $student, $session, $semester, $data) {
             if ($this->term() !== [$session, $semester]) {
                 throw ValidationException::withMessages(['semester' => 'The active term changed. Reload the registration editor.']);
             }
@@ -85,7 +85,6 @@ class StudentRegistrationController extends Controller
                 throw ValidationException::withMessages(['registrations' => 'The course list is incomplete or contains another student’s registration. Reload this page.']);
             }
             $before = ['registrations' => $rows->toArray(), 'submission' => $submission?->toArray()];
-            $previousCredits = $curriculum->totalCommittedCredits($student, $session, $semester);
             $previousStatus = $submission?->status === 'returned' ? 'rejected' : ($submission?->status ?? 'draft');
             $synchronizedStatus = $data['submission_status'] !== $previousStatus
                 ? match ($data['submission_status']) {
@@ -108,7 +107,6 @@ class StudentRegistrationController extends Controller
                     ]);
                 }
             }
-            $candidate = null;
             if (! empty($data['offering_id'])) {
                 $offering = Offering::with('course')->whereKey($data['offering_id'])->where('session', $session)
                     ->where('semester', $semester)->where('is_offered', true)->lockForUpdate()->first();
@@ -119,17 +117,12 @@ class StudentRegistrationController extends Controller
                     ->whereHas('offering', fn ($q) => $q->where('course_id', $offering->course_id))->exists()) {
                     throw ValidationException::withMessages(['offering_id' => 'This course is already registered.']);
                 }
-                $candidate = $offering->course_id;
                 PreRegistration::create([
                     'user_id' => $student->id, 'offering_id' => $offering->id, 'session' => $session, 'semester' => $semester,
                     'credits' => $offering->course->credits, 'status' => $synchronizedStatus ?? 'pending', 'note' => $data['reason'],
                     'reviewed_by' => in_array($synchronizedStatus, ['approved', 'rejected'], true) ? $request->user()->id : null,
                     'reviewed_at' => in_array($synchronizedStatus, ['approved', 'rejected'], true) ? now() : null,
                 ]);
-            }
-            $credits = $curriculum->totalCommittedCredits($student, $session, $semester);
-            if ($credits > $previousCredits && $credits > $curriculum->creditLimit($student, $session, $semester, $candidate)) {
-                throw ValidationException::withMessages(['offering_id' => 'This edit would exceed the credit limit, including outstanding course requests. Extra-credit approval is required.']);
             }
             $remaining = $student->preRegistrations()->where('session', $session)->where('semester', $semester)->get();
             if ($data['submission_status'] === 'approved' && ($remaining->isEmpty() || $remaining->contains(fn ($r) => $r->status !== 'approved'))) {

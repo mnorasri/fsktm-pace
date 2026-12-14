@@ -432,11 +432,11 @@ test('new pending courses cannot be silently included in an approved submission'
     $this->assertDatabaseMissing('pre_registrations', ['user_id' => $student->id, 'offering_id' => $offering->id]);
 });
 
-test('admin additions refuse unpublished wrong-term CT07A and over-limit courses', function (string $invalid) {
+test('admin additions refuse unpublished wrong-term and CT07A courses', function (string $invalid) {
     [$admin, $student, $registration] = adminRegistrationFixture();
     $type = CourseType::firstOrCreate(['code' => 'CT07A'], ['name' => 'Elective Option']);
     $course = Course::create([
-        'code' => 'EDIT10303', 'name' => 'Invalid addition', 'credits' => $invalid === 'over limit' ? 20 : 3,
+        'code' => 'EDIT10303', 'name' => 'Invalid addition', 'credits' => 3,
         'course_type_code' => $invalid === 'CT07A' ? $type->code : null,
     ]);
     $offering = Offering::create([
@@ -451,7 +451,31 @@ test('admin additions refuse unpublished wrong-term CT07A and over-limit courses
 
     expect($registration->refresh()->status)->toBe('pending');
     $this->assertDatabaseMissing('pre_registrations', ['user_id' => $student->id, 'offering_id' => $offering->id]);
-})->with(['unpublished', 'wrong term', 'CT07A', 'over limit']);
+})->with(['unpublished', 'wrong term', 'CT07A']);
+
+test('admins can add courses beyond the credit limit without an extra credit request', function (int $existingCredits) {
+    [$admin, $student, $registration, $existingCourse] = adminRegistrationFixture();
+    $existingCourse->update(['credits' => $existingCredits]);
+    $registration->update(['credits' => $existingCredits]);
+    $course = Course::create(['code' => 'ADMINOVER03', 'name' => 'Administrative addition', 'credits' => 3]);
+    $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['offering_id'] = $offering->id;
+    Log::spy();
+
+    $this->put(route('admin.students.registration.update', $student), $payload)
+        ->assertRedirect(route('admin.students.registration.edit', $student))->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('pre_registrations', [
+        'user_id' => $student->id, 'offering_id' => $offering->id, 'credits' => 3, 'status' => 'pending',
+    ]);
+    expect($student->preRegistrations()->sum('credits'))->toBe($existingCredits + 3);
+    $this->assertDatabaseCount('course_offering_requests', 0);
+    Log::shouldHaveReceived('notice')->once()->with('Student registration edited by administrator.', Mockery::on(
+        fn ($data) => $data['admin_id'] === $admin->id && $data['reason'] === $payload['reason']
+            && collect($data['after']['registrations'])->sum('credits') === $existingCredits + 3
+    ));
+})->with([18, 21]);
 
 test('registration editor is unavailable to students advisors and HoDs', function (string $role, bool $hod) {
     [, $student, $registration] = adminRegistrationFixture();
