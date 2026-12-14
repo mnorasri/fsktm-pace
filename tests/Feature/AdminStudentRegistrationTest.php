@@ -2,9 +2,12 @@
 
 use App\Models\Course;
 use App\Models\CourseOfferingRequest;
+use App\Models\CoursePlan;
 use App\Models\CourseType;
 use App\Models\Offering;
+use App\Models\PlanCourse;
 use App\Models\PreRegistration;
+use App\Models\Program;
 use App\Models\RegistrationSubmission;
 use App\Models\Setting;
 use App\Models\User;
@@ -200,7 +203,7 @@ test('overall registration changes synchronize all retained and newly added cour
         'user_id' => $student->id, 'offering_id' => $retainedOffering->id, 'session' => '20262027', 'semester' => '2',
         'status' => 'approved', 'credits' => 3, 'reviewed_by' => $admin->id, 'reviewed_at' => now()->subDay(),
     ]);
-    $addedCourse = Course::create(['code' => 'SYNCADD03', 'name' => 'Added course', 'credits' => 3]);
+    $addedCourse = Course::create(['code' => 'SYNCADD03', 'name' => 'Added course', 'credits' => 3, 'course_plan_id' => $student->plan_id]);
     $addedOffering = Offering::create(['course_id' => $addedCourse->id, 'session' => '20262027', 'semester' => '2']);
     $other = User::factory()->create(['role' => 'student']);
     $otherRegistration = PreRegistration::create([
@@ -318,8 +321,10 @@ function adminRegistrationFixture(): array
     Setting::put('active_session', '20262027');
     Setting::put('active_semester', '2');
     $admin = User::factory()->create(['role' => 'admin']);
-    $student = User::factory()->create(['role' => 'student']);
-    $course = Course::create(['code' => 'EDIT10103', 'name' => 'Registration Course', 'credits' => 3]);
+    $program = Program::create(['code' => 'EDIT', 'name' => 'Registration programme']);
+    $plan = CoursePlan::create(['program_id' => $program->id, 'code' => 'EDIT2026', 'name' => 'Registration plan']);
+    $student = User::factory()->create(['role' => 'student', 'plan_id' => $plan->id, 'program_id' => $program->id]);
+    $course = Course::create(['code' => 'EDIT10103', 'name' => 'Registration Course', 'credits' => 3, 'course_plan_id' => $plan->id]);
     $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
     $registration = PreRegistration::create([
         'user_id' => $student->id, 'offering_id' => $offering->id, 'session' => '20262027',
@@ -450,7 +455,7 @@ test('admins can replace a course in a locked submission while preserving reques
         'user_id' => $student->id, 'offering_id' => $oldOffering->id, 'session' => '20252026',
         'semester' => '2', 'credits' => 3, 'status' => 'approved',
     ]);
-    $newCourse = Course::create(['code' => 'EDIT10203', 'name' => 'Replacement', 'credits' => 3]);
+    $newCourse = Course::create(['code' => 'EDIT10203', 'name' => 'Replacement', 'credits' => 3, 'course_plan_id' => $student->plan_id]);
     $offering = Offering::create(['course_id' => $newCourse->id, 'session' => '20262027', 'semester' => '2']);
     $request = CourseOfferingRequest::create([
         'user_id' => $student->id, 'course_id' => $newCourse->id, 'session' => '20262027', 'semester' => '2',
@@ -501,7 +506,7 @@ test('new pending courses cannot be silently included in an approved submission'
     RegistrationSubmission::create([
         'user_id' => $student->id, 'session' => '20262027', 'semester' => '2', 'status' => 'approved',
     ]);
-    $course = Course::create(['code' => 'PENDINGADD03', 'name' => 'New pending course', 'credits' => 3]);
+    $course = Course::create(['code' => 'PENDINGADD03', 'name' => 'New pending course', 'credits' => 3, 'course_plan_id' => $student->plan_id]);
     $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
     $payload = adminRegistrationPayload($admin, $student, $registration);
     $payload['submission_status'] = 'approved';
@@ -518,7 +523,7 @@ test('admin additions refuse unpublished wrong-term and CT07A courses', function
     $type = CourseType::firstOrCreate(['code' => 'CT07A'], ['name' => 'Elective Option']);
     $course = Course::create([
         'code' => 'EDIT10303', 'name' => 'Invalid addition', 'credits' => 3,
-        'course_type_code' => $invalid === 'CT07A' ? $type->code : null,
+        'course_type_code' => $invalid === 'CT07A' ? $type->code : null, 'course_plan_id' => $student->plan_id,
     ]);
     $offering = Offering::create([
         'course_id' => $course->id, 'session' => '20262027', 'semester' => $invalid === 'wrong term' ? '1' : '2',
@@ -534,11 +539,64 @@ test('admin additions refuse unpublished wrong-term and CT07A courses', function
     $this->assertDatabaseMissing('pre_registrations', ['user_id' => $student->id, 'offering_id' => $offering->id]);
 })->with(['unpublished', 'wrong term', 'CT07A']);
 
+test('admin course dropdown and additions include direct mapped and elective courses from the assigned plan only', function (string $membership) {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    CourseType::firstOrCreate(['code' => 'CT07'], ['name' => 'Elective Course']);
+    $course = Course::create([
+        'code' => 'MEMBER03', 'name' => 'Plan member', 'credits' => 3,
+        'course_plan_id' => $membership === 'direct' ? $student->plan_id : null,
+        'course_type_code' => $membership === 'elective' ? 'CT07' : null,
+    ]);
+    if ($membership !== 'direct') {
+        PlanCourse::create([
+            'course_plan_id' => $student->plan_id, 'course_id' => $course->id,
+            'year' => $membership === 'elective' ? null : 1,
+            'semester' => $membership === 'elective' ? null : 2,
+        ]);
+    }
+    $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+    $outside = Course::create(['code' => 'OUTSIDE03', 'name' => 'Outside plan', 'credits' => 3]);
+    Offering::create(['course_id' => $outside->id, 'session' => '20262027', 'semester' => '2']);
+    $this->actingAs($admin)->get(route('admin.students.registration.edit', ['student' => $student, 'embedded' => 1]))
+        ->assertOk()->assertViewHas('offerings', fn ($rows) => $rows->pluck('id')->all() === [$offering->id]);
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['offering_id'] = $offering->id;
+
+    $this->put(route('admin.students.registration.update', $student), $payload)->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('pre_registrations', [
+        'user_id' => $student->id, 'offering_id' => $offering->id, 'status' => 'pending',
+    ]);
+})->with(['direct', 'mapped', 'elective']);
+
+test('admin additions reject out of plan courses and students without a plan atomically', function (bool $withoutPlan) {
+    [$admin, $student, $registration] = adminRegistrationFixture();
+    $course = Course::create([
+        'code' => 'NOTALLOWED03', 'name' => 'Disallowed addition', 'credits' => 3,
+        'course_plan_id' => $withoutPlan ? $student->plan_id : null,
+    ]);
+    $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
+    if ($withoutPlan) {
+        $student->update(['plan_id' => null]);
+    }
+    $this->actingAs($admin)->get(route('admin.students.registration.edit', $student))->assertOk()
+        ->assertViewHas('offerings', fn ($rows) => $rows->isEmpty());
+    $payload = adminRegistrationPayload($admin, $student, $registration);
+    $payload['offering_id'] = $offering->id;
+    $payload['registrations'][0]['status'] = 'remove';
+
+    $this->put(route('admin.students.registration.update', $student), $payload)
+        ->assertSessionHasErrors('offering_id');
+
+    $this->assertModelExists($registration);
+    $this->assertDatabaseMissing('pre_registrations', ['user_id' => $student->id, 'offering_id' => $offering->id]);
+})->with([false, true]);
+
 test('admins can add courses beyond the credit limit without an extra credit request', function (int $existingCredits) {
     [$admin, $student, $registration, $existingCourse] = adminRegistrationFixture();
     $existingCourse->update(['credits' => $existingCredits]);
     $registration->update(['credits' => $existingCredits]);
-    $course = Course::create(['code' => 'ADMINOVER03', 'name' => 'Administrative addition', 'credits' => 3]);
+    $course = Course::create(['code' => 'ADMINOVER03', 'name' => 'Administrative addition', 'credits' => 3, 'course_plan_id' => $student->plan_id]);
     $offering = Offering::create(['course_id' => $course->id, 'session' => '20262027', 'semester' => '2']);
     $payload = adminRegistrationPayload($admin, $student, $registration);
     $payload['offering_id'] = $offering->id;

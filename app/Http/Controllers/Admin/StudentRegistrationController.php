@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\CurriculumService;
 use App\Services\StudentStudyPlanSyncService;
+use App\Support\StudyPlanRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -42,6 +43,7 @@ class StudentRegistrationController extends Controller
             'approvedRequestCourseIds' => $registrations->where('status', 'approved')
                 ->map(fn ($registration) => $registration->offering->course_id)->all(),
             'offerings' => Offering::where('session', $session)->where('semester', $semester)->where('is_offered', true)
+                ->whereIn('course_id', $this->planCourseIds($student))
                 ->whereHas('course', fn ($q) => $q->where('is_active', true)
                     ->where(fn ($q) => $q->whereNull('course_type_code')->orWhere('course_type_code', '!=', 'CT07A')))
                 ->whereNotIn('course_id', $registrations->map(fn ($r) => $r->offering->course_id))
@@ -112,6 +114,9 @@ class StudentRegistrationController extends Controller
                     ->where('semester', $semester)->where('is_offered', true)->lockForUpdate()->first();
                 if (! $offering || ! $offering->course->is_active || $offering->course->isElectiveOption()) {
                     throw ValidationException::withMessages(['offering_id' => 'Choose an active offered course for the current term, not an elective slot.']);
+                }
+                if (! in_array($offering->course_id, $this->planCourseIds($student), true)) {
+                    throw ValidationException::withMessages(['offering_id' => 'Choose an offered course from the student’s assigned study plan.']);
                 }
                 if ($student->preRegistrations()->where('session', $session)->where('semester', $semester)
                     ->whereHas('offering', fn ($q) => $q->where('course_id', $offering->course_id))->exists()) {
@@ -199,6 +204,16 @@ class StudentRegistrationController extends Controller
             'student' => $student, ...($request->boolean('embedded') ? ['embedded' => 1] : []),
         ])
             ->with('status', 'Course request rejected. Existing registrations were not changed.');
+    }
+
+    private function planCourseIds(User $student): array
+    {
+        if (! $student->plan) {
+            return [];
+        }
+
+        return app(StudyPlanRows::class)->for($student->plan)
+            ->pluck('course')->filter()->pluck('id')->unique()->values()->all();
     }
 
     private function term(): array

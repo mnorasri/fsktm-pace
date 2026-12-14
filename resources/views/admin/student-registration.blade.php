@@ -144,7 +144,10 @@
                             </option>
                         @endforeach
                     </select>
-                    <span class="mt-1 block text-xs text-slate-500">Admin correction: all active-term offered courses are available. New courses follow a changed overall registration status; otherwise they start as Pending. Verify study-plan suitability.</span>
+                    <span class="mt-1 block text-xs text-slate-500">Only active-term offered courses in the student's assigned study plan, including its elective pool, are listed. New courses follow a changed overall registration status; otherwise they start as Pending.</span>
+                    @unless ($student->plan)
+                        <span class="mt-1 block text-xs text-amber-700">Assign a study plan before adding courses.</span>
+                    @endunless
                 </label>
                 <div class="text-xs text-slate-500">
                     <p>System Admin corrections may exceed the term credit limit without an Extra Credit request. Review the credit summary before saving; a reason is required and changes are audited.</p>
