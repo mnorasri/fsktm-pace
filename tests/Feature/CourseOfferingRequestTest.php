@@ -3,6 +3,7 @@
 use App\Models\Course;
 use App\Models\CourseOfferingRequest;
 use App\Models\CoursePlan;
+use App\Models\Department;
 use App\Models\Offering;
 use App\Models\PlanCourse;
 use App\Models\PreRegistration;
@@ -60,6 +61,99 @@ test('students see the genuine academic reason alert above the course request fo
         ->assertDontSee('course-request-alert-title');
     $this->actingAs($hod)->get(route('advisor.course-requests.hod.index'))->assertOk()
         ->assertDontSee('course-request-alert-title');
+});
+
+test('approval department dashboard counts active forwarded requests independently of the list filter', function () {
+    [$student, , $hod, $course] = courseRequestFixture();
+    $first = Department::create(['code' => 'DEP-A', 'name' => 'Department A']);
+    $second = Department::create(['code' => 'DEP-B', 'name' => 'Department B']);
+    $empty = Department::create(['code' => 'DEP-C', 'name' => 'Department C']);
+    $student->update(['department_id' => $first->id]);
+    $other = User::factory()->create(['role' => 'student', 'department_id' => $second->id]);
+    $unassigned = User::factory()->create(['role' => 'student', 'department_id' => null]);
+    $course->update(['department_id' => $second->id]);
+    $firstIds = [];
+    foreach (['pending_hod', 'approved', 'rejected'] as $status) {
+        $record = CourseOfferingRequest::factory()->create([
+            'user_id' => $student->id, 'status' => $status, 'forwarded_at' => now(),
+        ]);
+        $firstIds[] = $record->id;
+    }
+    CourseOfferingRequest::factory()->create([
+        'user_id' => $other->id, 'course_id' => $course->id, 'status' => 'pending_hod', 'forwarded_at' => now(),
+    ]);
+    $unassignedRequest = CourseOfferingRequest::factory()->create([
+        'user_id' => $unassigned->id, 'course_id' => $course->id, 'status' => 'approved', 'forwarded_at' => now(),
+    ]);
+    pendingCourseRequest($student, $course);
+    $historical = CourseOfferingRequest::factory()->create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'session' => '2025/2026',
+        'status' => 'approved', 'forwarded_at' => now(),
+    ]);
+
+    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index', ['department_id' => $first->id]))
+        ->assertOk()->assertSee('Request status by department')->assertSee('33.3%')
+        ->assertViewHas('requestTotals', ['total' => 5, 'pending' => 2, 'approved' => 2, 'rejected' => 1])
+        ->assertViewHas('departmentStats', function ($rows) use ($first, $empty) {
+            $department = $rows->firstWhere('id', (string) $first->id);
+
+            return $department['total'] === 3 && $department['pending'] === 1
+                && $department['approved'] === 1 && $department['rejected'] === 1
+                && $rows->firstWhere('id', (string) $empty->id)['total'] === 0
+                && $rows->firstWhere('id', 'unassigned')['approved'] === 1;
+        })
+        ->assertViewHas('requests', fn ($rows) => $rows->pluck('id')->sort()->values()->all()
+            === collect([...$firstIds, $historical->id])->sort()->values()->all());
+    $this->get(route('advisor.course-requests.hod.index', ['department_id' => 'unassigned']))->assertOk()
+        ->assertViewHas('requests', fn ($rows) => $rows->pluck('id')->all() === [$unassignedRequest->id]);
+});
+
+test('approval department filters persist through pagination and reject invalid departments', function () {
+    [$student, , $hod, $course] = courseRequestFixture();
+    $department = Department::create(['code' => 'PAGED', 'name' => 'Paged department']);
+    $student->update(['department_id' => $department->id]);
+    CourseOfferingRequest::factory()->count(16)->create([
+        'user_id' => $student->id, 'forwarded_at' => now(), 'status' => 'pending_hod',
+    ]);
+
+    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index', ['department_id' => $department->id]))
+        ->assertOk()->assertViewHas('requests', fn ($rows) => $rows->total() === 16
+            && str_contains($rows->nextPageUrl(), 'department_id='.$department->id));
+    $this->get(route('advisor.course-requests.hod.index', ['department_id' => 'invalid']))
+        ->assertSessionHasErrors('department_id');
+    $this->get(route('advisor.course-requests.hod.index', ['department_id' => '999999']))
+        ->assertSessionHasErrors('department_id');
+});
+
+test('approval requests have an action column opening request details and review controls in a modal', function () {
+    [$student, , $hod, $course] = courseRequestFixture();
+    $record = pendingCourseRequest($student, $course, true);
+
+    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index'))->assertOk()
+        ->assertSee('aria-label="Course Request Approvals"', false)
+        ->assertSeeInOrder(['Course Code', 'Course Name', 'Requested By', $course->code, $course->name, $student->name])
+        ->assertSee($student->student_id)
+        ->assertSee('<th scope="col">Action</th>', false)
+        ->assertSee('View Request')
+        ->assertSee('data-modal-open="review-request-'.$record->id.'"', false)
+        ->assertSee('id="review-request-'.$record->id.'" data-modal', false)
+        ->assertSee(route('advisor.course-requests.hod.review', $record), false)
+        ->assertSee('Approve &amp; register student', false)
+        ->assertSee('Reject request');
+});
+
+test('an invalid modal rejection reopens the same request without changing its status', function () {
+    [$student, , $hod, $course] = courseRequestFixture();
+    $record = pendingCourseRequest($student, $course, true);
+    $url = route('advisor.course-requests.hod.index');
+
+    $this->actingAs($hod)->from($url)->post(route('advisor.course-requests.hod.review', $record), [
+        'decision' => 'reject', 'note' => '', 'review_request_id' => $record->id,
+    ])->assertRedirect($url)->assertSessionHasErrors('note');
+
+    $this->get($url)->assertOk()
+        ->assertSee('data-modal-reopen="review-request-'.$record->id.'"', false);
+    expect($record->fresh()->status)->toBe('pending_hod');
 });
 
 test('HoD approval registers the student and updates Manage Offering', function () {

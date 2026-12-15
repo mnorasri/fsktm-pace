@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Course;
 use App\Models\CourseOfferingRequest;
 use App\Models\CourseType;
+use App\Models\Department;
 use App\Models\PlanCourse;
 use App\Models\PreRegistration;
 use App\Models\Setting;
@@ -171,7 +172,7 @@ class CourseOfferingRequestController extends Controller
     private function listing(Request $request, string $mode): View
     {
         [$session, $semester] = $this->activeTerm();
-        $query = CourseOfferingRequest::with(['course', 'student.program', 'student.advisor', 'student.studyPlanEntries.course', 'advisorReviewer', 'hodReviewer', 'adminRejector']);
+        $query = CourseOfferingRequest::with(['course', 'student.program', 'student.department', 'student.advisor', 'student.studyPlanEntries.course', 'advisorReviewer', 'hodReviewer', 'adminRejector']);
 
         if ($mode === 'student') {
             $query->where('user_id', $request->user()->id);
@@ -179,6 +180,52 @@ class CourseOfferingRequestController extends Controller
             $query->whereHas('student', fn (Builder $students) => $students->where('advisor_id', $request->user()->id));
         } else {
             $query->whereNotNull('forwarded_at');
+        }
+
+        $departments = collect();
+        $departmentStats = collect();
+        $requestTotals = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0];
+        if ($mode === 'hod') {
+            $request->validate([
+                'department_id' => ['nullable', 'string', function ($attribute, $value, $fail) {
+                    if ($value !== 'unassigned' && (! ctype_digit($value) || ! Department::whereKey($value)->exists())) {
+                        $fail('Choose a valid department.');
+                    }
+                }],
+            ]);
+            $departments = Department::orderBy('code')->get();
+            $counts = (clone $query)->reorder()
+                ->where('course_offering_requests.session', $session)
+                ->where('course_offering_requests.semester', $semester)
+                ->leftJoin('users as request_students', 'request_students.id', '=', 'course_offering_requests.user_id')
+                ->select('request_students.department_id', 'course_offering_requests.status')
+                ->selectRaw('COUNT(*) as request_count')
+                ->groupBy('request_students.department_id', 'course_offering_requests.status')
+                ->toBase()->get()->groupBy(fn ($row) => $row->department_id ?? 'unassigned');
+            $groups = $departments->map(fn ($department) => [
+                'id' => (string) $department->id, 'label' => $department->code.' — '.$department->name,
+            ]);
+            if ($counts->has('unassigned')) {
+                $groups->push(['id' => 'unassigned', 'label' => 'Unassigned department']);
+            }
+            $departmentStats = $groups->map(function (array $department) use ($counts) {
+                $totals = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0];
+                foreach ($counts->get($department['id'], collect()) as $row) {
+                    $key = in_array($row->status, ['approved', 'rejected'], true) ? $row->status : 'pending';
+                    $totals[$key] += (int) $row->request_count;
+                    $totals['total'] += (int) $row->request_count;
+                }
+
+                return [...$department, ...$totals];
+            });
+            foreach (array_keys($requestTotals) as $key) {
+                $requestTotals[$key] = (int) $departmentStats->sum($key);
+            }
+            if ($request->filled('department_id')) {
+                $query->whereHas('student', fn (Builder $students) => $request->input('department_id') === 'unassigned'
+                    ? $students->whereNull('department_id')
+                    : $students->where('department_id', $request->input('department_id')));
+            }
         }
 
         $courses = $mode === 'student'
@@ -191,7 +238,7 @@ class CourseOfferingRequestController extends Controller
             : collect();
 
         $records = $query->orderByRaw("CASE WHEN status IN ('pending_advisor', 'pending_hod') THEN 0 ELSE 1 END")
-            ->latest('id')->paginate(15);
+            ->latest('id')->paginate(15)->withQueryString();
         $registered = PreRegistration::query()
             ->join('offerings', 'offerings.id', '=', 'pre_registrations.offering_id')
             ->where('pre_registrations.status', 'approved')
@@ -211,6 +258,9 @@ class CourseOfferingRequestController extends Controller
             'registeredRequestIds' => $registeredRequestIds,
             'courses' => $courses,
             'mode' => $mode,
+            'departments' => $departments,
+            'departmentStats' => $departmentStats,
+            'requestTotals' => $requestTotals,
             'activeSession' => $session,
             'activeSemester' => $semester,
             'requestsClosed' => $this->requestsClosed(),

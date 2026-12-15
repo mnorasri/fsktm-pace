@@ -111,6 +111,10 @@
             });
         });
 
+        document.querySelectorAll('[data-modal-reopen]').forEach((marker) => {
+            openModal(marker.dataset.modalReopen);
+        });
+
         document.querySelectorAll('[data-modal-close]').forEach((trigger) => {
             trigger.addEventListener('click', (event) => {
                 event.preventDefault();

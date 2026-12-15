@@ -15,6 +15,61 @@
         </x-slot:actions>
     </x-page-header>
 
+    @if ($mode === 'hod')
+        @php
+            $requestPercentage = fn ($count, $total) => number_format($total > 0 ? $count / $total * 100 : 0, 1);
+        @endphp
+        <section class="mb-6 space-y-4" aria-labelledby="department-request-heading">
+            <div>
+                <h2 id="department-request-heading" class="text-lg font-bold text-slate-900">Request status by department</h2>
+                <p class="text-sm text-slate-500">All departments · {{ $activeSession }} · Semester {{ $activeSemester }}. Advisor-forwarded requests only, grouped by the student's department. Dashboard totals are independent of the list filter.</p>
+            </div>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <x-stat-card label="Total requests" :value="$requestTotals['total']" icon="clipboard" tone="brand" />
+                <x-stat-card label="Pending review" :value="$requestTotals['pending']" icon="calendar" tone="amber" />
+                <x-stat-card label="Approved" :value="$requestTotals['approved']" icon="check" tone="emerald" />
+                <x-stat-card label="Rejected" :value="$requestTotals['rejected']" icon="x" tone="rose" />
+            </div>
+            <x-card title="Department summary">
+                <div class="overflow-x-auto">
+                    <table class="data-table">
+                        <thead><tr><th>Department</th><th>Total requests</th><th>Pending review</th><th>Approved</th><th>Rejected</th></tr></thead>
+                        <tbody>
+                            @forelse ($departmentStats as $department)
+                                <tr>
+                                    <td class="font-semibold">{{ $department['label'] }}</td>
+                                    <td class="font-bold tabular-nums">{{ $department['total'] }}</td>
+                                    @foreach (['pending' => 'text-amber-700', 'approved' => 'text-emerald-700', 'rejected' => 'text-rose-700'] as $key => $tone)
+                                        <td class="tabular-nums">
+                                            <span class="font-bold {{ $tone }}">{{ $requestPercentage($department[$key], $department['total']) }}%</span>
+                                            <span class="text-xs text-slate-500">({{ $department[$key] }})</span>
+                                        </td>
+                                    @endforeach
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="text-center text-slate-500">No departments or forwarded requests yet.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </x-card>
+        </section>
+        <form method="GET" action="{{ route('advisor.course-requests.hod.index') }}" class="card card-pad mb-5 flex flex-wrap items-end gap-3">
+            <label class="block min-w-0 flex-1">
+                <span class="label">Department</span>
+                <select name="department_id" class="select">
+                    <option value="">All departments</option>
+                    @foreach ($departments as $department)
+                        <option value="{{ $department->id }}" @selected((string) request('department_id') === (string) $department->id)>{{ $department->code }} — {{ $department->name }}</option>
+                    @endforeach
+                    <option value="unassigned" @selected(request('department_id') === 'unassigned')>Unassigned department</option>
+                </select>
+            </label>
+            <button class="btn-primary">Filter requests</button>
+            <a href="{{ route('advisor.course-requests.hod.index') }}" class="btn-ghost">Reset filter</a>
+        </form>
+    @endif
+
     <div class="mb-5 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800">
         Only advisor-forwarded requests reach the Head of Department. Final approval makes the course offered
         and automatically registers the requesting student with approved status for that term.
@@ -83,6 +138,14 @@
     @endif
 
     <div class="space-y-4">
+        @if ($mode === 'hod')
+            <div class="card overflow-x-auto">
+                <table class="data-table" aria-label="Course Request Approvals">
+                    <thead>
+                        <tr><th scope="col">Course Code</th><th scope="col">Course Name</th><th scope="col">Requested By</th><th scope="col">Action</th></tr>
+                    </thead>
+                    <tbody>
+        @endif
         @forelse ($requests as $record)
             @php
                 $isActiveTerm = $record->session === $activeSession && $record->semester === $activeSemester;
@@ -96,7 +159,29 @@
                     default => 'amber',
                 };
             @endphp
-            <x-card>
+            @if ($mode === 'hod')
+                <tr>
+                    <td class="align-top font-mono font-semibold">{{ $record->course->code }}</td>
+                    <td class="align-top font-semibold">{{ $record->course->name }}</td>
+                    <td class="align-top">
+                        <p class="font-semibold">{{ $record->student->name }}</p>
+                        <p class="text-xs text-slate-500">{{ $record->student->student_id }} · {{ $record->student->program?->code ?? 'No programme' }} · {{ $record->student->department?->code ?? 'Unassigned department' }}</p>
+                    </td>
+                    <td class="align-top">
+                        <button type="button" data-modal-open="review-request-{{ $record->id }}" class="btn-primary btn-sm">
+                            View Request
+                        </button>
+                        <div class="mt-2"><x-badge :tone="$tone">{{ $record->statusLabel($isRegistered) }}</x-badge></div>
+                    </td>
+                </tr>
+            @endif
+            @push('request-details-'.$record->id)
+                <x-dynamic-component :component="$mode === 'hod' ? 'modal' : 'card'"
+                    id="review-request-{{ $record->id }}" :title="$mode === 'hod' ? 'Course Request #'.$record->id : null"
+                    subtitle="{{ $record->course->code }} · {{ $record->student->student_id }}" size="xl">
+                        @if ($mode === 'hod' && (string) old('review_request_id') === (string) $record->id)
+                            <span hidden data-modal-reopen="review-request-{{ $record->id }}"></span>
+                        @endif
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <h2 class="break-words text-base font-bold text-slate-800">{{ $record->course->code }} · {{ $record->course->name }}</h2>
@@ -108,6 +193,7 @@
                             <p class="mt-2 text-sm text-slate-600">
                                 {{ $record->student->name }} · {{ $record->student->student_id }}
                                 @if ($record->student->program) · {{ $record->student->program->code }} @endif
+                                @if ($mode === 'hod') · {{ $record->student->department?->code ?? 'Unassigned department' }} @endif
                             </p>
                         @endif
                     </div>
@@ -183,9 +269,14 @@
                     <form method="POST" action="{{ route($advisorAction ? 'advisor.course-requests.review' : 'advisor.course-requests.hod.review', $record) }}"
                         class="mt-4 space-y-3 border-t border-slate-100 pt-4">
                         @csrf
+                        <input type="hidden" name="review_request_id" value="{{ $record->id }}">
                         <label class="block">
                             <span class="label">Review reason <span class="font-normal text-slate-400">{{ $advisorAction ? '(required for forwarding or rejecting)' : '(required when rejecting)' }}</span></span>
-                            <textarea name="note" rows="2" maxlength="2000" class="input" @required($advisorAction) placeholder="Explain your decision for the student and the next reviewer."></textarea>
+                            <textarea name="note" rows="2" maxlength="2000" class="input" @required($advisorAction) placeholder="Explain your decision for the student and the next reviewer.">{{ (string) old('review_request_id') === (string) $record->id ? old('note') : '' }}</textarea>
+                            @if ((string) old('review_request_id') === (string) $record->id)
+                                @error('note')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
+                                @error('course_request')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
+                            @endif
                         </label>
                         <div class="flex flex-wrap gap-2">
                             @if ($advisorAction)
@@ -199,11 +290,30 @@
                         </div>
                     </form>
                 @endif
-            </x-card>
+                </x-dynamic-component>
+            @endpush
+            @if ($mode === 'hod')
+                @push('modals')
+                    @stack('request-details-'.$record->id)
+                @endpush
+            @else
+                @stack('request-details-'.$record->id)
+            @endif
         @empty
+            @if ($mode === 'hod')
+                <tr><td colspan="4">
+            @endif
             <x-empty-state title="No course requests" icon="clipboard"
                 :message="$mode === 'hod' ? 'Requests will appear here after an academic advisor forwards them.' : 'No course requests have been submitted yet.'" />
+            @if ($mode === 'hod')
+                </td></tr>
+            @endif
         @endforelse
+        @if ($mode === 'hod')
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
     <div class="mt-5">{{ $requests->links() }}</div>
 @endsection
