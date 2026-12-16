@@ -65,6 +65,15 @@
                     <option value="unassigned" @selected(request('department_id') === 'unassigned')>Unassigned department</option>
                 </select>
             </label>
+            <label class="block min-w-0 flex-1">
+                <span class="label">Request status</span>
+                <select name="status" class="select">
+                    <option value="">All statuses</option>
+                    @foreach (['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected'] as $value => $label)
+                        <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
             <button class="btn-primary">Filter requests</button>
             <a href="{{ route('advisor.course-requests.hod.index') }}" class="btn-ghost">Reset filter</a>
         </form>

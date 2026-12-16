@@ -187,6 +187,7 @@ class CourseOfferingRequestController extends Controller
         $requestTotals = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0];
         if ($mode === 'hod') {
             $request->validate([
+                'status' => ['nullable', 'in:pending,approved,rejected'],
                 'department_id' => ['nullable', 'string', function ($attribute, $value, $fail) {
                     if ($value !== 'unassigned' && (! ctype_digit($value) || ! Department::whereKey($value)->exists())) {
                         $fail('Choose a valid department.');
@@ -225,6 +226,11 @@ class CourseOfferingRequestController extends Controller
                 $query->whereHas('student', fn (Builder $students) => $request->input('department_id') === 'unassigned'
                     ? $students->whereNull('department_id')
                     : $students->where('department_id', $request->input('department_id')));
+            }
+            if ($request->filled('status')) {
+                $query->whereIn('status', $request->input('status') === 'pending'
+                    ? [CourseOfferingRequest::PENDING_ADVISOR, CourseOfferingRequest::PENDING_HOD]
+                    : [$request->input('status')]);
             }
         }
 

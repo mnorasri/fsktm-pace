@@ -116,13 +116,46 @@ test('approval department filters persist through pagination and reject invalid 
         'user_id' => $student->id, 'forwarded_at' => now(), 'status' => 'pending_hod',
     ]);
 
-    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index', ['department_id' => $department->id]))
+    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index', ['department_id' => $department->id, 'status' => 'pending']))
         ->assertOk()->assertViewHas('requests', fn ($rows) => $rows->total() === 16
-            && str_contains($rows->nextPageUrl(), 'department_id='.$department->id));
+            && str_contains($rows->nextPageUrl(), 'department_id='.$department->id)
+            && str_contains($rows->nextPageUrl(), 'status=pending'));
     $this->get(route('advisor.course-requests.hod.index', ['department_id' => 'invalid']))
         ->assertSessionHasErrors('department_id');
     $this->get(route('advisor.course-requests.hod.index', ['department_id' => '999999']))
         ->assertSessionHasErrors('department_id');
+});
+
+test('approval status filter combines with departments without narrowing the dashboard totals', function (string $status, string $storedStatus) {
+    [$student, , $hod] = courseRequestFixture();
+    $department = Department::create(['code' => 'FILTER', 'name' => 'Filter department']);
+    $student->update(['department_id' => $department->id]);
+    $expected = null;
+    foreach (['pending_hod', 'approved', 'rejected'] as $state) {
+        $record = CourseOfferingRequest::factory()->create([
+            'user_id' => $student->id, 'status' => $state, 'forwarded_at' => now(),
+        ]);
+        if ($state === $storedStatus) {
+            $expected = $record;
+        }
+    }
+    $other = User::factory()->create(['role' => 'student']);
+    CourseOfferingRequest::factory()->create([
+        'user_id' => $other->id, 'status' => $storedStatus, 'forwarded_at' => now(),
+    ]);
+
+    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index', [
+        'department_id' => $department->id, 'status' => $status,
+    ]))->assertOk()->assertSee('All statuses')
+        ->assertViewHas('requests', fn ($rows) => $rows->pluck('id')->all() === [$expected->id])
+        ->assertViewHas('requestTotals', fn ($totals) => $totals['total'] === 4);
+})->with([['pending', 'pending_hod'], ['approved', 'approved'], ['rejected', 'rejected']]);
+
+test('invalid approval status filters are rejected', function () {
+    [, , $hod] = courseRequestFixture();
+
+    $this->actingAs($hod)->get(route('advisor.course-requests.hod.index', ['status' => 'invalid']))
+        ->assertSessionHasErrors('status');
 });
 
 test('approval requests have an action column opening request details and review controls in a modal', function () {
