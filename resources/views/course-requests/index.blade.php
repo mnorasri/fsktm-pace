@@ -57,7 +57,7 @@
         <form method="GET" action="{{ route('advisor.course-requests.hod.index') }}" class="card card-pad mb-5 flex flex-wrap items-end gap-3">
             <label class="block min-w-0 flex-1">
                 <span class="label">Department</span>
-                <select name="department_id" class="select">
+                <select name="department_id" data-auto-submit class="select">
                     <option value="">All departments</option>
                     @foreach ($departments as $department)
                         <option value="{{ $department->id }}" @selected((string) request('department_id') === (string) $department->id)>{{ $department->code }} — {{ $department->name }}</option>
@@ -67,14 +67,14 @@
             </label>
             <label class="block min-w-0 flex-1">
                 <span class="label">Request status</span>
-                <select name="status" class="select">
+                <select name="status" data-auto-submit class="select">
                     <option value="">All statuses</option>
                     @foreach (['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected'] as $value => $label)
                         <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
             </label>
-            <button class="btn-primary">Filter requests</button>
+            <noscript><button class="btn-primary">Filter requests</button></noscript>
             <a href="{{ route('advisor.course-requests.hod.index') }}" class="btn-ghost">Reset filter</a>
         </form>
     @endif
