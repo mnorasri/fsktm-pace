@@ -67,7 +67,7 @@
 
         <p class="mb-3 text-xs text-slate-500">Filter by the PAK advisor's department. Overall dashboard totals above always include all departments.</p>
         <div class="max-h-[70dvh] overflow-auto" tabindex="0" role="region" aria-label="Scrollable PAK registration status">
-            <table class="data-table" aria-label="Registrations by PAK group">
+            <table class="data-table [&_tbody_td]:py-2" aria-label="Registrations by PAK group">
                 <thead>
                     <tr>
                         <th scope="col">PAK Advisor</th>
@@ -93,7 +93,7 @@
                             ['approved', 'Approved', 'text-emerald-700'],
                         ] as [$key, $label, $tone])
                             <td class="align-top tabular-nums">
-                                <span class="text-lg font-bold {{ $tone }}">
+                                <span class="text-base font-bold {{ $tone }}">
                                     @if ($key === 'students')
                                         {{ $row[$key] }}
                                     @else
