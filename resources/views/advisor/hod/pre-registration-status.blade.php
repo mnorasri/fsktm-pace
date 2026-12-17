@@ -9,7 +9,7 @@
     <x-page-header title="Pre-Registration Status"
         subtitle="Student pre-registration progress by PAK advisor · {{ $activeSession }} · Semester {{ $activeSemester }}">
         <x-slot:actions>
-            <a href="{{ route('advisor.pre-registration.status') }}" class="btn-primary">
+            <a href="{{ route('advisor.pre-registration.status', request()->only('department_id')) }}" class="btn-primary">
                 <x-icon name="arrow-path" class="size-4" /> Refresh status
             </a>
             <a href="{{ route('advisor.offering.manage') }}" class="btn-ghost">
@@ -50,16 +50,41 @@
         subtitle="Each percentage is based on that PAK group's total students. Pending includes students who have not submitted yet, including those who have not added courses.">
         <x-slot:actions>
             <x-badge tone="brand">{{ $totalsByAdvisor->sum('students') }} student(s)</x-badge>
+            <form method="GET" action="{{ route('advisor.pre-registration.status') }}">
+                <label class="block">
+                    <span class="label">Filter by department</span>
+                    <select name="department_id" class="select" data-auto-submit>
+                        <option value="">All departments</option>
+                        @foreach ($departments as $department)
+                            <option value="{{ $department->id }}" @selected((string) request('department_id') === (string) $department->id)>{{ $department->code }} — {{ $department->name }}</option>
+                        @endforeach
+                        <option value="unassigned" @selected(request('department_id') === 'unassigned')>Unassigned department</option>
+                    </select>
+                </label>
+                <noscript><button class="btn-primary mt-2">Filter</button></noscript>
+            </form>
         </x-slot:actions>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <p class="mb-3 text-xs text-slate-500">Filter by the PAK advisor's department. Overall dashboard totals above always include all departments.</p>
+        <div class="max-h-[70dvh] overflow-auto" tabindex="0" role="region" aria-label="Scrollable PAK registration status">
+            <table class="data-table" aria-label="Registrations by PAK group">
+                <thead>
+                    <tr>
+                        <th scope="col">PAK Advisor</th>
+                        <th scope="col">Total Students</th>
+                        <th scope="col">Pending</th>
+                        <th scope="col">Submitted</th>
+                        <th scope="col">Rejected</th>
+                        <th scope="col">Approved</th>
+                    </tr>
+                </thead>
+                <tbody>
             @forelse ($totalsByAdvisor as $row)
-                <div class="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-                    <div class="min-w-0">
-                        <h2 class="break-words text-sm font-semibold text-slate-700">{{ $row['advisor']?->name ?? 'No advisor assigned' }}</h2>
+                <tr>
+                    <td class="align-top">
+                        <p class="font-semibold text-slate-700">{{ $row['advisor']?->name ?? 'No advisor assigned' }}</p>
                         <p class="text-[11px] text-slate-400">{{ $row['advisor']?->staff_id ?? 'Students without an advisor' }}</p>
-                    </div>
-                    <dl class="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                    </td>
                         @foreach ([
                             ['students', 'Total Students', 'text-slate-800'],
                             ['pending', 'Pending', 'text-amber-700'],
@@ -67,25 +92,27 @@
                             ['rejected', 'Rejected', 'text-rose-700'],
                             ['approved', 'Approved', 'text-emerald-700'],
                         ] as [$key, $label, $tone])
-                            <div class="rounded-xl bg-slate-50 px-3 py-2">
-                                <dt class="text-[11px] text-slate-500">{{ $label }}</dt>
-                                <dd class="mt-1 flex flex-wrap items-baseline gap-x-1 text-lg font-bold {{ $tone }}">
+                            <td class="align-top tabular-nums">
+                                <span class="text-lg font-bold {{ $tone }}">
                                     @if ($key === 'students')
                                         {{ $row[$key] }}
                                     @else
                                         {{ $percentage($row[$key], $row['students']) }}%
-                                        <span class="text-xs font-medium text-slate-500">({{ $row[$key] }} students)</span>
                                     @endif
-                                </dd>
-                            </div>
+                                </span>
+                                @if ($key !== 'students')
+                                    <span class="block text-xs text-slate-500">({{ $row[$key] }} students)</span>
+                                @endif
+                            </td>
                         @endforeach
-                    </dl>
-                </div>
+                </tr>
             @empty
-                <div class="sm:col-span-2 xl:col-span-3">
-                    <x-empty-state title="No students yet" icon="users" message="Student pre-registration totals will appear here once student accounts are added." />
-                </div>
+                <tr><td colspan="6">
+                    <x-empty-state :title="request()->filled('department_id') ? 'No PAK groups found' : 'No students yet'" icon="users" message="No student pre-registration totals match the current selection." />
+                </td></tr>
             @endforelse
+                </tbody>
+            </table>
         </div>
     </x-card>
 @endsection

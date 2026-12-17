@@ -23,6 +23,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -221,10 +222,12 @@ class HodOfferingController extends Controller
         ]);
     }
 
-    public function preRegistrationStatus(): View
+    public function preRegistrationStatus(Request $request): View
     {
+        $departments = Department::orderBy('code')->get();
+        $request->validate(['department_id' => ['nullable', Rule::in([...$departments->pluck('id')->all(), 'unassigned'])]]);
         [$session, $semester] = $this->activeTerm();
-        $advisorsByStaffId = User::where('role', User::ROLE_ADVISOR)->get()->keyBy('staff_id');
+        $advisorsByStaffId = User::with('department')->where('role', User::ROLE_ADVISOR)->get()->keyBy('staff_id');
         $totalsByAdvisor = DB::table('users')
             ->leftJoin('registration_submissions', function (JoinClause $join) use ($session, $semester) {
                 $join->on('registration_submissions.user_id', '=', 'users.id')
@@ -255,15 +258,23 @@ class HodOfferingController extends Controller
                     ...$counts,
                 ];
             })
-            ->sortByDesc('students')
+            ->sort(fn (array $a, array $b) => strcasecmp($a['advisor']?->name ?? 'No advisor assigned', $b['advisor']?->name ?? 'No advisor assigned')
+                ?: strcmp($a['advisor']?->staff_id ?? '', $b['advisor']?->staff_id ?? ''))
             ->values();
 
         $overallStats = collect(['students', 'pending', 'submitted', 'rejected', 'approved'])
             ->mapWithKeys(fn (string $key) => [$key => (int) $totalsByAdvisor->sum($key)])
             ->all();
 
+        if ($request->filled('department_id')) {
+            $totalsByAdvisor = $totalsByAdvisor->filter(fn (array $row) => $request->input('department_id') === 'unassigned'
+                ? $row['advisor']?->department === null
+                : (string) $row['advisor']?->department_id === (string) $request->input('department_id'))->values();
+        }
+
         return view('advisor.hod.pre-registration-status', [
             'totalsByAdvisor' => $totalsByAdvisor,
+            'departments' => $departments,
             'overallStats' => $overallStats,
             'approvalPercentage' => $overallStats['students'] > 0
                 ? round($overallStats['approved'] / $overallStats['students'] * 100, 1)

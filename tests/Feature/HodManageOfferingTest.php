@@ -2,6 +2,7 @@
 
 use App\Models\Course;
 use App\Models\CoursePlan;
+use App\Models\Department;
 use App\Models\Offering;
 use App\Models\OfferingGroup;
 use App\Models\OfferingSection;
@@ -207,6 +208,42 @@ test('the pre-registration status page denies students and ordinary advisors', f
     $user = User::factory()->create(['role' => $role, 'is_hod' => false]);
     $this->actingAs($user)->get(route('advisor.pre-registration.status'))->assertForbidden();
 })->with(['student', 'advisor']);
+
+test('PAK registration table filters by advisor department without changing overall totals', function (string $filter, array $names) {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $first = Department::create(['code' => 'AAA', 'name' => 'First department']);
+    $last = Department::create(['code' => 'ZZZ', 'name' => 'Last department']);
+    $empty = Department::create(['code' => 'EMPTY', 'name' => 'Empty department']);
+    foreach ([['Zulu PAK', $first->id, 1], ['Alpha PAK', $last->id, 2], ['Unassigned PAK', null, 1]] as [$name, $departmentId, $count]) {
+        $advisor = User::factory()->create(['role' => 'advisor', 'name' => $name, 'department_id' => $departmentId]);
+        User::factory()->count($count)->create(['role' => 'student', 'advisor_id' => $advisor->staff_id]);
+    }
+    User::factory()->create(['role' => 'student', 'advisor_id' => null]);
+
+    $departmentId = match ($filter) {
+        'first' => $first->id, 'last' => $last->id, 'empty' => $empty->id, default => $filter,
+    };
+    $this->actingAs($admin)->get(route('advisor.pre-registration.status', $filter === '' ? [] : ['department_id' => $departmentId]))
+        ->assertOk()->assertSee('aria-label="Registrations by PAK group"', false)
+        ->assertSee('Filter by department')->assertSee('All departments')
+        ->assertDontSee('<th scope="col">Department</th>', false)->assertDontSee('Sort PAK groups')
+        ->assertViewHas('totalsByAdvisor', fn ($rows) => $rows
+            ->map(fn ($row) => $row['advisor']?->name ?? 'No advisor assigned')->all() === $names)
+        ->assertViewHas('overallStats', ['students' => 5, 'pending' => 5, 'submitted' => 0, 'rejected' => 0, 'approved' => 0]);
+})->with([
+    'all departments' => ['', ['Alpha PAK', 'No advisor assigned', 'Unassigned PAK', 'Zulu PAK']],
+    'first department' => ['first', ['Zulu PAK']],
+    'last department' => ['last', ['Alpha PAK']],
+    'no department' => ['unassigned', ['No advisor assigned', 'Unassigned PAK']],
+    'empty department' => ['empty', []],
+]);
+
+test('the PAK registration table rejects invalid department filters', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)->get(route('advisor.pre-registration.status', ['department_id' => 'invalid']))
+        ->assertSessionHasErrors('department_id');
+});
 
 test('the pre-registration status page requires authentication', function () {
     $this->get(route('advisor.pre-registration.status'))->assertRedirect(route('login'));
